@@ -1,0 +1,11 @@
+[Unit]
+Description=avicon vision aiding service
+Require=network-wait-online.service
+After=4g_online.service
+[Service]
+Type=idle
+ExecStart=/bin/bash -c "python3 /home/pi/landing_platform/vision_module.py"
+Restart=always
+[Install]
+WantedBy=multi-user.target
+

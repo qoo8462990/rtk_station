@@ -3,6 +3,22 @@ import time
 import serial
 import binascii
 import crcmod
+import urllib.request
+import uuid
+
+# client1.publish("Topic's name", "Hello Ming")
+def is_internet_on():
+	try:
+		urllib.request.urlopen("http://www.google.com")
+		return True
+	except:
+		return False
+
+
+while not is_internet_on():
+	print("waiting internet...")
+	pass
+
 
 LINK_START_BYTE = b'\x77'
 LINK_OPERATION_COMMAND = b'\xaa'
@@ -11,7 +27,7 @@ LINK_OPERATION_BROADCAST = b'\xac'
 LINK_ID_APP = b'\xFF'
 LINK_ID_HGPS = b'\x01'
 LINK_ID_LANDING_PLATFORM = b'\x05'
-
+LINK_ID_NONE = b'\x00'
 crc32_func = crcmod.mkCrcFun(0x104c11db7, initCrc=0xFFFFFFFF, xorOut=0, rev=False)
 verbose = False
 def crc32_padding(data):
@@ -47,8 +63,8 @@ def generate_avilink_gps_raw_pkt(fix_type,
 	packet_start = bytearray(LINK_START_BYTE)
 	packet_op = bytearray(LINK_OPERATION_BROADCAST)
 	packet_len = bytearray(AVILINK_GPS_RAW_PKT_LEN)
-	packet_sender_id = bytearray(LINK_ID_APP)
-	packet_receiver_id = bytearray(LINK_ID_HGPS)
+	packet_sender_id = bytearray(LINK_ID_LANDING_PLATFORM)
+	packet_receiver_id = bytearray(LINK_ID_NONE)
 	packet_packet_id = bytearray(AVILINK_GPS_RAW_PKT_ID)
 
 
@@ -77,7 +93,7 @@ def generate_avilink_gps_raw_pkt(fix_type,
 UBX_SYNC1_BYTE = 0xb5
 UBX_SYNC2_BYTE = 0x62
 
-ser = serial.Serial('/dev/ttyUSB0', 115200, timeout = 1)
+ser = serial.Serial('/dev/landing_platform_serial', 115200, timeout = 1)
 UBX_PARSE_STATE_IDLE = 0
 UBX_PARSE_STATE_GOT_SYNC1 = 1
 UBX_PARSE_STATE_GOT_SYNC2 = 2
@@ -193,11 +209,19 @@ decode.parse_state = UBX_PARSE_STATE_IDLE
 decode.buffer = []
 decode.idx = 0
 decode.pkt_len = 0
+
+broker_address = "139.162.123.182"
+client1 = mqtt.Client("landing_platform_"+hex(uuid.getnode()))
+client1.username_pw_set(username="avilon_server",password="avilon20180609")
+client1.connect(broker_address)
+# client1.subscribe("landing_platform/broadcast_msg")
+client1.loop_start()
+
 while True:
 	
 	rx_byte = int.from_bytes(ser.read(), byteorder='little', signed=False)
 	if decode(rx_byte) == 1:
-		generate_avilink_gps_raw_pkt(ubx_pvt.fixtype,
+		pkt_raw = generate_avilink_gps_raw_pkt(ubx_pvt.fixtype,
 									ubx_pvt.sv_num,
 									ubx_pvt.long,
 									ubx_pvt.lat,	
@@ -209,6 +233,8 @@ while True:
 									ubx_pvt.vd,		
 									ubx_pvt.sAcc,	
 									ubx_pvt.hDOP)
+		
+		client1.publish(topic="landing_platform/broadcast_msg", payload=pkt_raw)
 		print("send!")
 	# if rx_byte == UBX_SYNC1_BYTE:
 	# 	print("")

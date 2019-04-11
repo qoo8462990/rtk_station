@@ -1,0 +1,13 @@
+f=open('/home/avilon/landing_platform_nanopi/configuration')
+lines=f.readlines()
+
+_device_name = lines[0].split('\n')
+_broker_address = lines[1].split('\n')
+
+class avicon_computer:
+	verbose = 0
+	def __init__(self):
+		self.device_name = _device_name[0]
+		self.broker_address = _broker_address[0]
+		self.port = 8883
+		self.is_unix_udp = 1 # unix_udp = 1 inet_udp = 0

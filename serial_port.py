@@ -370,72 +370,76 @@ def gps_rtk_listener():
 					client1.sendto(send_buff, client1_address)
 	
 				# print(mag_status_pkt)
-	
-	
-		# # internet_lost_handle
-		# mqtt_client1.toc = get_utc_time()
-		# if (mqtt_client1.toc - mqtt_client1.tic) > 50000: 
-		# 	# check internet or server every 5s
-		# 	# because ffmpeg reconnect time = 4s
-		# 	mqtt_client1.tic = get_utc_time()
-		# 	if not mqtt_client1.server_alive:
-		# 		print('server_timout or dead or internet lost')
-		# 		os.system('sudo systemctl restart landing_platform.service')
-		# 	mqtt_client1.server_alive = False
+
 
 
 def serial_4g_send_at():
-    tic = 0
-    toc = 0
-    while True:
-        # internet_lost_handle
-        toc = get_utc_time()
-        if (toc - tic) > 10000: 
+	tic = 0
+	toc = 0
+	while True:
+		# internet_lost_handle
+		toc = get_utc_time()
+		if (toc - tic) > 10000: 
 
-            ser_try_4G_port1.write(bytes(b'AT+CSQ\r'))
-            ser_try_4G_port1.write(bytes(b'AT+CPIN?\r'))
-         
-            tic = get_utc_time()
+			try:
+				ser_try_4G_port1.write(bytes(b'AT+CSQ\r'))
+			except serial.SerialException:
+				print('123')
+
+			try:
+				ser_try_4G_port1.write(bytes(b'AT+CPIN?\r'))
+			except serial.SerialException:
+				print('123')
+
+			
+			tic = get_utc_time()
+
+
 
 def serial_4g_receive():
 
-    rx_buffer = bytearray()
-    while True: 
-        rx_buffer = ser_try_4G_port1.readline()
-        at_command = str(rx_buffer, encoding = "utf-8")
-        at_command_info = at_command.split( )
-        print(at_command)
+	rx_buffer = bytearray()
+	while True: 
+
+		rx_buffer = ser_try_4G_port1.readline()
+		at_command = str(rx_buffer, encoding = "utf-8")
+		at_command_info = at_command.split( )
+		print(at_command)
 
 
-        if len(at_command_info) == 2: # csq len
-            if at_command_info[0] == '+CSQ:':
-                csq_value = at_command_info[1].split(",")
-                # print('4G port1: ' + at_command_info[0],csq_value[0],csq_value[1])
-                
-                send_buff, length = avi.pack_4g_module_info_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
-                                                                int(csq_value[0]),
-                                                                int(csq_value[1]),
-                                                                0,
-                                                                0,
-                                                                0,
-                                                                0)
-                # ser.write(send_buff)
-                # print(binascii.hexlify(send_buff))
-                if conf.is_unix_udp:
-                    client1.sendall(send_buff)
-                else:
-                    client1.sendto(send_buff, client1_address)
-                # mqtt_client1.publish(topic="Security/"+conf.device_name+"/mqtt_server/avilink", payload=send_buff, qos=2, retain=False)         
-        
-        if len(at_command_info) == 3: # CM ERROR MSG 
-            if at_command_info[0] == '+CME' and at_command_info[1] == 'ERROR:':
-                print('sim card error')
-                ser_try_4G_port1.write(bytes(b'AT+QPOWD\r'))
-                # if conf.enable_4g_reconnect:
-                #     os.system('sudo reboot')
-                # else:
-                #     os.system('sudo systemctl restart deploy.service')
-        rx_buffer = bytearray()
+		if len(at_command_info) == 2: # csq len
+			if at_command_info[0] == '+CSQ:':
+				csq_value = at_command_info[1].split(",")
+				# print('4G port1: ' + at_command_info[0],csq_value[0],csq_value[1])
+				
+				send_buff, length = avi.pack_4g_module_info_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+				                                                int(csq_value[0]),
+				                                                int(csq_value[1]),
+				                                                0,
+				                                                0,
+				                                                0,
+				                                                0)
+				# ser.write(send_buff)
+				# print(binascii.hexlify(send_buff))
+				if conf.is_unix_udp:
+					client1.sendall(send_buff)
+				else:
+					client1.sendto(send_buff, client1_address)
+				# mqtt_client1.publish(topic="Security/"+conf.device_name+"/mqtt_server/avilink", payload=send_buff, qos=2, retain=False)         
+		
+		if len(at_command_info) == 3: # CM ERROR MSG 
+			if at_command_info[0] == '+CME' and at_command_info[1] == 'ERROR:':
+				print('sim card error')
+				ser_try_4G_port1.write(bytes(b'AT+QPOWD\r'))
+				if conf.enable_4g_reconnect:
+					os.system('sudo reboot')
+				else:
+					os.system('sudo systemctl restart deploy.service')
+		rx_buffer = bytearray()
+
+
+
+
 
 
 

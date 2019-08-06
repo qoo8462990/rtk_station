@@ -1,0 +1,15 @@
+
+[Unit]
+Description=service check service
+Require=network-wait-online.service 
+After=4g_ppp_replace.service
+[Service]
+User=avilon
+Type=idle
+ExecStart=/bin/bash -c "/usr/bin/python3 /home/avilon/landing_platform_nanopi/service_check.py"
+Restart=always
+RestartSec=3s
+[Install]
+WantedBy=multi-user.target
+
+

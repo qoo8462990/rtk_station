@@ -29,3 +29,11 @@ sudo chmod 644 /lib/systemd/system/mqtt_service.service
 sudo systemctl daemon-reload
 sudo systemctl start mqtt_service.service
 sudo systemctl enable mqtt_service.service
+
+echo "depply service_check..."
+sudo systemctl stop service_check.service
+sudo cp ./service_check.service /lib/systemd/system/service_check.service
+sudo chmod 644 /lib/systemd/system/service_check.service
+sudo systemctl daemon-reload
+sudo systemctl start service_check.service
+sudo systemctl enable service_check.service

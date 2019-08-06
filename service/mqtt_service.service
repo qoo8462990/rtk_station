@@ -1,0 +1,14 @@
+[Unit]
+Description=landing platform mqtt_service service
+Require=network-wait-online.service 
+After=4g_ppp_replace.service
+[Service]
+User=avilon
+Type=idle
+ExecStart=/bin/bash -c "/usr/bin/python3 /home/avilon/landing_platform_nanopi/mqtt_service.py"
+Restart=always
+[Install]
+WantedBy=multi-user.target
+
+
+

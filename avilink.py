@@ -37,10 +37,13 @@ AVILINK_COMPONENT_ID_DV	= 0x03
 AVILINK_COMPONENT_ID_RGB_Panel = 0x04
 AVILINK_COMPONENT_ID_Landing_Platform =0x05
 AVILINK_COMPONENT_ID_Vision_Module = 0x06
+AVILINK_COMPONENT_ID_AVICON_COMPUTER = 0x07
 
 AVILINK_HEARTBEAT_PKT_ID = 1
 AVILINK_LINK_ATTITUDE_DATA_ID = 4
 AVILINK_LINK_GPS_STATUS_ID = 5
+AVILINK_4G_MODULE_INFO_PKT_ID = 35
+AVILINK_PING_LATENCY_PKT_ID = 21
 
 AVILINK_LANDING_PLATFORM_GPS_PKT_ID = 25
 AVILINK_LANDING_PLATFORM_MAG_PKT_ID = 30
@@ -337,6 +340,7 @@ class Monitor:
 							self.pack_gps_raw_cnt, 
 							payload)
 		return final_packet, length
+
 	pack_mag_raw_cnt = 0
 	def pack_landing_platform_mag_pkt(self,
 								comonpent_id,
@@ -364,6 +368,54 @@ class Monitor:
 							payload)
 		return final_packet, length
 
+	pack_ping_latency_cnt = 0
+	def pack_ping_latency_pkt(self,comonpent_id,resp):
+
+		self.pack_ping_latency_cnt+=1
+		if self.pack_ping_latency_cnt >255:
+			self.pack_ping_latency_cnt = 0
+
+		payload = bytearray(pack("<B",resp))
+
+		final_packet, length = self.finalize_packet(AVILINK_OPERATION_RESPONSE,
+							len(payload), 
+							comonpent_id, 
+							AVILINK_COMPONENT_ID_NONE, 
+							AVILINK_PING_LATENCY_PKT_ID,
+							self.pack_ping_latency_cnt, 
+							payload)
+		return final_packet, length
+
+	pack_4g_module_info_cnt = 0
+	def pack_4g_module_info_pkt(self,
+								comonpent_id,
+								rssi,
+								channel_bit_err_rate,
+								reserved1,
+								reserved2,
+								reserved3,
+								reserved4):
+
+		self.pack_4g_module_info_cnt+=1
+		if self.pack_4g_module_info_cnt >255:
+			self.pack_4g_module_info_cnt = 0
+
+		payload = bytearray(pack("<BBBBBB",
+								rssi,
+								channel_bit_err_rate,
+								reserved1,
+								reserved2,
+								reserved3,
+								reserved4))
+
+		final_packet, length = self.finalize_packet(AVILINK_OPERATION_BROADCAST,
+							len(payload), 
+							comonpent_id, 
+							AVILINK_COMPONENT_ID_NONE, 
+							AVILINK_4G_MODULE_INFO_PKT_ID,
+							self.pack_4g_module_info_cnt, 
+							payload)
+		return final_packet, length
 	def decode_gps_status(self, packet):
 		if isinstance(packet,AviLinkPacket) is not True:
 			print("wrong type!")
@@ -388,3 +440,8 @@ class Monitor:
 		if isinstance(packet,AviLinkPacket) is not True:
 			print("wrong type!")
 		return unpack("<fhhh",packet.payload)
+
+	def decode_ping_latency(self, packet):
+		if isinstance(packet,AviLinkPacket) is not True:
+			print("wrong type!")
+		return unpack("<B",packet.payload)

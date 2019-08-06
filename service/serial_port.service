@@ -1,11 +1,11 @@
 [Unit]
-Description=landing platform service
+Description=serial_port service
 Require=network-wait-online.service 
 After=4g_ppp_replace.service
 [Service]
 User=avilon
 Type=idle
-ExecStart=/bin/bash -c "/usr/bin/python3 /home/avilon/landing_platform_nanopi/landing_platform.py"
+ExecStart=/bin/bash -c "/usr/bin/python3 /home/avilon/landing_platform_nanopi/serial_port.py"
 Restart=always
 [Install]
 WantedBy=multi-user.target

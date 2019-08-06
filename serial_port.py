@@ -13,28 +13,64 @@ import datetime
 import configuration
 import os
 import math
+import socket
+from multiprocessing import Process
 import numpy as np
-
-conf = configuration.avicon_computer()
-
-broker_address = conf.broker_address
-port = conf.port
-device_name = conf.device_name
 
 def get_utc_time():
     return int(datetime.datetime.now(tz=pytz.utc).timestamp() * 10000)
 
-def is_internet_on():
-	try:
-		urllib.request.urlopen("http://www.google.com")
-		return True
-	except:
-		return False
 
-while not is_internet_on():
-	pass
-print('pass internet check')
+conf = configuration.avicon_computer()
+avi = avilink.Monitor() 
+packet = avilink.AviLinkPacket()
 
+###################################### create internal udp tcp client #############################################################################
+
+# start internal commmunication service
+if conf.is_unix_udp:
+    # Create serial port rx
+    server_address = '/dev/shm/serial_server'
+    # Make sure the socket does not already exist
+    try:
+        os.unlink(server_address)
+    except OSError:
+        if os.path.exists(server_address):
+            raise
+    
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    sock.bind(server_address)
+    
+    time.sleep(1)
+    
+    # serial port tx to mqtt avicon 
+    client1 = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    client1_address = '/dev/shm/mqtt_server'
+    try:
+        client1.connect(client1_address)
+    except socket.error as msg:
+        print(msg)
+        sys.exit(1)
+    print('connecting to {}'.format(client1_address))
+else:
+    #create internal internet udp socket
+    serial_port_addr = 10000
+    mqtt_avicon_addr = 10001
+    avision_addr = 10002
+    #CREATE SERIAL PORT SERVICE RX
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    server_address = ('localhost', serial_port_addr)
+    sock.bind(server_address)
+    
+    #CREATE SERIAL PORT TO MQTT AVICON TX
+    client1 = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    client1_address = ('localhost', mqtt_avicon_addr)
+
+
+
+
+#########################################################################################################
 LINK_START_BYTE = b'\x77'
 LINK_OPERATION_COMMAND = b'\xaa'
 LINK_OPERATION_RESPONSE = b'\xab'
@@ -68,7 +104,7 @@ AVILON_GPS_BYTE = 0xA3
 AVILON_MAG_LEN	= 6
 AVILON_GPS_LEN	= 42
 
-ser = serial.Serial('/dev/ttyS1', 57600)
+
 AVILON_GPS_PARSE_STATE_IDLE = 0
 AVILON_GPS_PARSE_STATE_GOT_GPS_MODULE = 1
 AVILON_GPS_PARSE_STATE_GOT_GPS = 2
@@ -254,87 +290,158 @@ decode.idx = 0
 decode.pkt_len = 0
 
 
-a = avilink.Monitor() 
-packet = avilink.AviLinkPacket()
+
+
+###################################### serial port init #############################################################################
+
+# gps serial port
+ser_gps = serial.Serial('/dev/ttyS1', 57600)
+
+# 4g serial port
+_4g_start_port  = 2
+while True:
+    time.sleep(1)
+
+    _4g_usb_port = '/dev/ttyUSB'+str(_4g_start_port)
+    try:
+        print("trying to open 4G port.." + _4g_usb_port)
+        ser_try_4G_port1 = serial.Serial(
+                port=_4g_usb_port,
+                baudrate=115200,
+                parity=serial.PARITY_NONE,
+                stopbits=serial.STOPBITS_ONE,
+                bytesize=serial.EIGHTBITS,
+                timeout=1
+        )
+        break;
+    except serial.SerialException:
+        _4g_start_port = _4g_start_port+1
+        print("4G connecting retrying...")
 
 
 
-
-def on_message(client, userdata, message):
-	
-	# print("message topic: ", message.topic)
-	if message.topic == 'Security/system_info/time':
-		client.server_latency = get_utc_time()-int(message.payload)
-		client.server_alive = True
-		print('latency:',abs(client.server_latency))
-	else:
-		ser.write(message.payload)
-    # print("message received: ", binascii.hexlify(message.payload))
-	#print("message topic: ", message.topic)
-	#print("message received: ", binascii.hexlify(message.payload))
-
-
-mqtt_client1 = mqtt.Client(device_name)
-mqtt_client1.username_pw_set(username=device_name,password=device_name)
-mqtt_client1.tls_set('/home/avilon/landing_platform_nanopi/key/'+broker_address+'.crt')
-mqtt_client1.on_message = on_message
-mqtt_client1.connect(broker_address,port,keepalive=20)
-mqtt_client1.subscribe("Security/system_info/time")
-mqtt_client1.loop_start()
-mqtt_client1.server_alive = True
-mqtt_client1.server_latency = 0 
-mqtt_client1.tic = 0
-mqtt_client1.toc = 0 
 
 print('Landing Platform Broadcast')
 
-while True:
+def gps_rtk_listener():
 
-	rx_byte = int.from_bytes(ser.read(), byteorder='little', signed=False)
-	# gps_module_update_flag.precalar += decode(rx_byte)
-	# if gps_module_update_flag.precalar >= 30 and gps_module_update_flag.UBXposLLH_0x02 == 1 and gps_module_update_flag.UBXsol_0x06 == 1 and gps_module_update_flag.UBXvelned_0x12 ==1:
-	ret = decode(rx_byte)
-	if ret == AVILON_GPS_BYTE:
-		if gps_module_update_flag.avilon_gps_prec >= 10:
-			gps_module_update_flag.avilon_gps_prec = 0
-			send_buff, length = a.pack_landing_platform_gps_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
-									gps_status_pkt.itow,
-									gps_status_pkt.lon,
-									gps_status_pkt.lat,
-									gps_status_pkt.hMSL,
-									gps_status_pkt.hAcc,
-									gps_status_pkt.velN,
-									gps_status_pkt.velE,
-									gps_status_pkt.velD,
-									gps_status_pkt.pAcc,
-									gps_status_pkt.vAcc,
-									gps_status_pkt.numSV,
-									gps_status_pkt.gpsFix)
-			mqtt_client1.publish(topic="Security/"+conf.device_name+"/mqtt_server/avilink", payload=send_buff, qos=0, retain=False)
-			print(gps_status_pkt)
+	while True:
+	
+		rx_gps_byte = int.from_bytes(ser_gps.read(), byteorder='little', signed=False)
+		# gps_module_update_flag.precalar += decode(rx_byte)
+		# if gps_module_update_flag.precalar >= 30 and gps_module_update_flag.UBXposLLH_0x02 == 1 and gps_module_update_flag.UBXsol_0x06 == 1 and gps_module_update_flag.UBXvelned_0x12 ==1:
+		ret = decode(rx_gps_byte)
+		if ret == AVILON_GPS_BYTE:
+			if gps_module_update_flag.avilon_gps_prec >= 10:
+				gps_module_update_flag.avilon_gps_prec = 0
+				send_buff, length = avi.pack_landing_platform_gps_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+										gps_status_pkt.itow,
+										gps_status_pkt.lon,
+										gps_status_pkt.lat,
+										gps_status_pkt.hMSL,
+										gps_status_pkt.hAcc,
+										gps_status_pkt.velN,
+										gps_status_pkt.velE,
+										gps_status_pkt.velD,
+										gps_status_pkt.pAcc,
+										gps_status_pkt.vAcc,
+										gps_status_pkt.numSV,
+										gps_status_pkt.gpsFix)
+				if conf.is_unix_udp:
+					client1.sendall(send_buff)
+				else:
+					client1.sendto(send_buff, client1_address)
+	
+				# print(gps_status_pkt)
+	
+		elif ret == AVILON_MAG_BYTE:
+	
+			if gps_module_update_flag.avilon_mag_prec >= 100:
+				gps_module_update_flag.avilon_mag_prec = 0
+				send_buff, length = avi.pack_landing_platform_mag_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+					mag_status_pkt.heading_no_cali,
+					mag_status_pkt.x,
+					mag_status_pkt.y,
+					mag_status_pkt.z)
+	
+				if conf.is_unix_udp:
+					client1.sendall(send_buff)
+				else:
+					client1.sendto(send_buff, client1_address)
+	
+				# print(mag_status_pkt)
+	
+	
+		# # internet_lost_handle
+		# mqtt_client1.toc = get_utc_time()
+		# if (mqtt_client1.toc - mqtt_client1.tic) > 50000: 
+		# 	# check internet or server every 5s
+		# 	# because ffmpeg reconnect time = 4s
+		# 	mqtt_client1.tic = get_utc_time()
+		# 	if not mqtt_client1.server_alive:
+		# 		print('server_timout or dead or internet lost')
+		# 		os.system('sudo systemctl restart landing_platform.service')
+		# 	mqtt_client1.server_alive = False
 
-			
-	elif ret == AVILON_MAG_BYTE:
 
-		if gps_module_update_flag.avilon_mag_prec >= 100:
-			gps_module_update_flag.avilon_mag_prec = 0
-			send_buff, length = a.pack_landing_platform_mag_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
-				mag_status_pkt.heading_no_cali,
-				mag_status_pkt.x,
-				mag_status_pkt.y,
-				mag_status_pkt.z)
-			mqtt_client1.publish(topic="Security/"+conf.device_name+"/mqtt_server/avilink", payload=send_buff, qos=0, retain=False)
+def serial_4g_send_at():
+    tic = 0
+    toc = 0
+    while True:
+        # internet_lost_handle
+        toc = get_utc_time()
+        if (toc - tic) > 10000: 
 
-			print(mag_status_pkt)
+            ser_try_4G_port1.write(bytes(b'AT+CSQ\r'))
+            ser_try_4G_port1.write(bytes(b'AT+CPIN?\r'))
+         
+            tic = get_utc_time()
+
+def serial_4g_receive():
+
+    rx_buffer = bytearray()
+    while True: 
+        rx_buffer = ser_try_4G_port1.readline()
+        at_command = str(rx_buffer, encoding = "utf-8")
+        at_command_info = at_command.split( )
+        print(at_command)
 
 
-	# internet_lost_handle
-	mqtt_client1.toc = get_utc_time()
-	if (mqtt_client1.toc - mqtt_client1.tic) > 50000: 
-		# check internet or server every 5s
-		# because ffmpeg reconnect time = 4s
-		mqtt_client1.tic = get_utc_time()
-		if not mqtt_client1.server_alive:
-			print('server_timout or dead or internet lost')
-			os.system('sudo systemctl restart landing_platform.service')
-		mqtt_client1.server_alive = False
+        if len(at_command_info) == 2: # csq len
+            if at_command_info[0] == '+CSQ:':
+                csq_value = at_command_info[1].split(",")
+                # print('4G port1: ' + at_command_info[0],csq_value[0],csq_value[1])
+                
+                send_buff, length = avi.pack_4g_module_info_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+                                                                int(csq_value[0]),
+                                                                int(csq_value[1]),
+                                                                0,
+                                                                0,
+                                                                0,
+                                                                0)
+                # ser.write(send_buff)
+                # print(binascii.hexlify(send_buff))
+                if conf.is_unix_udp:
+                    client1.sendall(send_buff)
+                else:
+                    client1.sendto(send_buff, client1_address)
+                # mqtt_client1.publish(topic="Security/"+conf.device_name+"/mqtt_server/avilink", payload=send_buff, qos=2, retain=False)         
+        
+        if len(at_command_info) == 3: # CM ERROR MSG 
+            if at_command_info[0] == '+CME' and at_command_info[1] == 'ERROR:':
+                print('sim card error')
+                ser_try_4G_port1.write(bytes(b'AT+QPOWD\r'))
+                # if conf.enable_4g_reconnect:
+                #     os.system('sudo reboot')
+                # else:
+                #     os.system('sudo systemctl restart deploy.service')
+        rx_buffer = bytearray()
+
+
+
+
+if __name__ == '__main__':
+
+    p1 = Process(target=gps_rtk_listener).start()
+    p2 = Process(target=serial_4g_send_at).start()
+    p3 = Process(target=serial_4g_receive).start()

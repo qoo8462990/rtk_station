@@ -217,10 +217,10 @@ def decode(b):
 			gps_module_update_flag.avilon_mag = 1
 			gps_module_update_flag.avilon_mag_prec += 1
 
-			mag_status_pkt.heading_no_cali = heading_no_cali_sense()
 			mag_status_pkt.x = int.from_bytes(decode.buffer[2:2+2], byteorder='little', signed=True)
 			mag_status_pkt.y = int.from_bytes(decode.buffer[4:4+2], byteorder='little', signed=True)
 			mag_status_pkt.z = int.from_bytes(decode.buffer[6:6+2], byteorder='little', signed=True)
+			mag_status_pkt.heading_no_cali = heading_no_cali_sense()
 
 			
 			return AVILON_MAG_BYTE
@@ -276,7 +276,7 @@ def on_message(client, userdata, message):
 
 mqtt_client1 = mqtt.Client(device_name)
 mqtt_client1.username_pw_set(username=device_name,password=device_name)
-mqtt_client1.tls_set('/home/avilon/landing_platform_nanopi/'+broker_address+'.crt')
+mqtt_client1.tls_set('/home/avilon/landing_platform_nanopi/key/'+broker_address+'.crt')
 mqtt_client1.on_message = on_message
 mqtt_client1.connect(broker_address,port,keepalive=20)
 mqtt_client1.subscribe("Security/system_info/time")
@@ -297,7 +297,7 @@ while True:
 	if ret == AVILON_GPS_BYTE:
 		if gps_module_update_flag.avilon_gps_prec >= 10:
 			gps_module_update_flag.avilon_gps_prec = 0
-			send_buff, length = a.pack_gps_raw_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+			send_buff, length = a.pack_landing_platform_gps_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
 									gps_status_pkt.itow,
 									gps_status_pkt.lon,
 									gps_status_pkt.lat,
@@ -310,19 +310,20 @@ while True:
 									gps_status_pkt.vAcc,
 									gps_status_pkt.numSV,
 									gps_status_pkt.gpsFix)
-			mqtt_client1.publish(topic="Security/landing_platform", payload=send_buff, qos=0, retain=False)
+			mqtt_client1.publish(topic="Security/"+conf.device_name+"/mqtt_server/avilink", payload=send_buff, qos=0, retain=False)
 			print(gps_status_pkt)
 
+			
 	elif ret == AVILON_MAG_BYTE:
 
 		if gps_module_update_flag.avilon_mag_prec >= 100:
 			gps_module_update_flag.avilon_mag_prec = 0
-			send_buff, length = a.pack_mag_raw_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+			send_buff, length = a.pack_landing_platform_mag_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
 				mag_status_pkt.heading_no_cali,
 				mag_status_pkt.x,
 				mag_status_pkt.y,
 				mag_status_pkt.z)
-			mqtt_client1.publish(topic="Security/landing_platform", payload=send_buff, qos=0, retain=False)
+			mqtt_client1.publish(topic="Security/"+conf.device_name+"/mqtt_server/avilink", payload=send_buff, qos=0, retain=False)
 
 			print(mag_status_pkt)
 

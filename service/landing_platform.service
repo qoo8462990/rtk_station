@@ -3,7 +3,7 @@ Description=landing platform service
 Require=network-wait-online.service 
 After=4g_ppp_replace.service
 [Service]
-User=pi
+User=avilon
 Type=idle
 ExecStart=/bin/bash -c "/usr/bin/python3 /home/avilon/landing_platform_nanopi/landing_platform.py"
 Restart=always

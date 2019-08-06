@@ -5,6 +5,7 @@ import attr
 
 
 verbose = 0
+
 AVILINK_HEADER = 0x07
 AVILINK_OPERATION_COMMAND = 0xAA
 AVILINK_OPERATION_RESPONSE = 0xAB
@@ -37,16 +38,12 @@ AVILINK_COMPONENT_ID_RGB_Panel = 0x04
 AVILINK_COMPONENT_ID_Landing_Platform =0x05
 AVILINK_COMPONENT_ID_Vision_Module = 0x06
 
-AVILINK_HEARTBEAT_PKT_LEN = 8
-AVILINK_ATTITUDE_DATA_LEN = 12
-
 AVILINK_HEARTBEAT_PKT_ID = 1
 AVILINK_LINK_ATTITUDE_DATA_ID = 4
 AVILINK_LINK_GPS_STATUS_ID = 5
 
-AVILINK_GPS_RAW_PKT_LEN =  40
-AVILINK_GPS_RAW_PKT_ID = 25
-AVILINK_MAG_RAW_PKT_ID = 30
+AVILINK_LANDING_PLATFORM_GPS_PKT_ID = 25
+AVILINK_LANDING_PLATFORM_MAG_PKT_ID = 30
 
 
 
@@ -286,7 +283,7 @@ class Monitor:
 		return final_packet, length
 
 	pack_gps_raw_cnt = 0
-	def pack_gps_raw_pkt(self,
+	def pack_landing_platform_gps_pkt(self,
 								comonpent_id,
 								itow,
 								lon,
@@ -336,12 +333,12 @@ class Monitor:
 							len(payload), 
 							comonpent_id, 
 							AVILINK_COMPONENT_ID_NONE, 
-							AVILINK_GPS_RAW_PKT_ID,
+							AVILINK_LANDING_PLATFORM_GPS_PKT_ID,
 							self.pack_gps_raw_cnt, 
 							payload)
 		return final_packet, length
 	pack_mag_raw_cnt = 0
-	def pack_mag_raw_pkt(self,
+	def pack_landing_platform_mag_pkt(self,
 								comonpent_id,
 								heading_no_cali,
 								x,
@@ -362,7 +359,7 @@ class Monitor:
 							len(payload), 
 							comonpent_id, 
 							AVILINK_COMPONENT_ID_NONE, 
-							AVILINK_MAG_RAW_PKT_ID,
+							AVILINK_LANDING_PLATFORM_MAG_PKT_ID,
 							self.pack_mag_raw_cnt, 
 							payload)
 		return final_packet, length
@@ -382,5 +379,12 @@ class Monitor:
 			print("wrong type!")
 		return unpack("<IHBB",packet.payload)
 
-
+	def decode_landing_platform_gps_status(self, packet):
+		if isinstance(packet,AviLinkPacket) is not True:
+			print("wrong type!")
+		return unpack("<IiiiIiiiIIBB",packet.payload)
 	
+	def decode_landing_platform_mag_status(self, packet):
+		if isinstance(packet,AviLinkPacket) is not True:
+			print("wrong type!")
+		return unpack("<fhhh",packet.payload)

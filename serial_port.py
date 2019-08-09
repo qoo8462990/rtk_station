@@ -300,28 +300,64 @@ ser_gps = serial.Serial('/dev/ttyS1', 57600)
 # 4g serial port
 _4g_start_port  = 2
 while True:
-    time.sleep(1)
+	time.sleep(1)
 
-    _4g_usb_port = '/dev/ttyUSB'+str(_4g_start_port)
-    try:
-        print("trying to open 4G port.." + _4g_usb_port)
-        ser_try_4G_port1 = serial.Serial(
-                port=_4g_usb_port,
-                baudrate=115200,
-                parity=serial.PARITY_NONE,
-                stopbits=serial.STOPBITS_ONE,
-                bytesize=serial.EIGHTBITS,
-                timeout=1
-        )
-        break;
-    except serial.SerialException:
-        _4g_start_port = _4g_start_port+1
-        print("4G connecting retrying...")
+	_4g_usb_port = '/dev/ttyUSB'+str(_4g_start_port)
+	try:
+		print("trying to open 4G port.." + _4g_usb_port)
+		ser_try_4G_port1 = serial.Serial(
+				port=_4g_usb_port,
+				baudrate=115200,
+				parity=serial.PARITY_NONE,
+				stopbits=serial.STOPBITS_ONE,
+				bytesize=serial.EIGHTBITS,
+				timeout=1
+		)
+		break;
+	except serial.SerialException:
+		_4g_start_port = _4g_start_port+1
 
+# reset 4g dongle / release sim card, wrong ttyUSB
+ser_try_4G_port1.write(bytes(b'AT+QPOWD\r'))
+ser_try_4G_port1.close()
+print('reset 4G dongle')
 
+# wait for 4g reset / ttyUSB disappear
+while True:
+        time.sleep(1)
+        print('Waiting 4G dongle sleep...')
+        # 4g hardware disconnect check
+        _4g_avlive_port2 = os.path.exists(_4g_usb_port)
+        if _4g_avlive_port2 == False :
+        	print('4g is going to RESTART')
+        	break
 
+time.sleep(1)    	
 
-print('Landing Platform Broadcast')
+# wait for 4g start / it should be ttyUSB2
+while True:
+        time.sleep(1)
+        print('Checking 4G dongle alive ?')
+        # 4g hardware disconnect check
+        _4g_avlive_port2 = os.path.exists('/dev/ttyUSB2')
+        if _4g_avlive_port2 == True :
+        	print('4g dongle WAKE')
+        	break
+
+ser_try_4G_port1 = serial.Serial(
+				port='/dev/ttyUSB2',
+				baudrate=115200,
+				parity=serial.PARITY_NONE,
+				stopbits=serial.STOPBITS_ONE,
+				bytesize=serial.EIGHTBITS,
+				timeout=1
+		)
+
+# time.sleep(3)
+os.system('sudo systemctl restart 4g_online.service')
+os.system('sudo systemctl restart 4g_ppp_replace.service')
+
+print('************************** Start Landing Platform Broadcast **************************')
 
 def gps_rtk_listener():
 
@@ -371,26 +407,28 @@ def gps_rtk_listener():
 	
 				# print(mag_status_pkt)
 
-
-
 def serial_4g_send_at():
 	tic = 0
 	toc = 0
+	enable_4g_send_at = True
+
 	while True:
 		# internet_lost_handle
 		toc = get_utc_time()
 		if (toc - tic) > 10000: 
 
-			try:
-				ser_try_4G_port1.write(bytes(b'AT+CSQ\r'))
-			except serial.SerialException:
-				print('123')
-
-			try:
-				ser_try_4G_port1.write(bytes(b'AT+CPIN?\r'))
-			except serial.SerialException:
-				print('123')
-
+			if enable_4g_send_at:
+				try:
+					ser_try_4G_port1.write(bytes(b'AT+CSQ\r'))
+				except serial.SerialException:
+					enable_4g_send_at = False
+	
+				try:
+					print('AT send AT+CPIN?')
+					ser_try_4G_port1.write(bytes(b'AT+CPIN?\r'))
+				except serial.SerialException:
+					enable_4g_send_at = False
+	
 			
 			tic = get_utc_time()
 
@@ -430,11 +468,13 @@ def serial_4g_receive():
 		if len(at_command_info) == 3: # CM ERROR MSG 
 			if at_command_info[0] == '+CME' and at_command_info[1] == 'ERROR:':
 				print('sim card error')
-				ser_try_4G_port1.write(bytes(b'AT+QPOWD\r'))
-				if conf.enable_4g_reconnect:
-					os.system('sudo reboot')
-				else:
-					os.system('sudo systemctl restart deploy.service')
+				# os.system('sudo systemctl stop serial_port.service')
+				# ser_try_4G_port1.write(bytes(b'AT+CFUN=1\r'))
+				# if conf.enable_4g_reconnect:
+				# 	os.system('sudo reboot')
+				# else:
+				# 	os.system('sudo systemctl restart deploy.service')
+				# ser_try_4G_port1.close()
 		rx_buffer = bytearray()
 
 
@@ -446,6 +486,8 @@ def serial_4g_receive():
 
 if __name__ == '__main__':
 
-    p1 = Process(target=gps_rtk_listener).start()
-    p2 = Process(target=serial_4g_send_at).start()
-    p3 = Process(target=serial_4g_receive).start()
+	p1 = Process(target=gps_rtk_listener).start()
+
+	if conf.enable_4g_reconnect:
+		p2 = Process(target=serial_4g_send_at).start()
+		p3 = Process(target=serial_4g_receive).start()

@@ -11,4 +11,4 @@ class avicon_computer:
 		self.broker_address = _broker_address[0]
 		self.port = 8883
 		self.is_unix_udp = 0 # unix_udp = 1 inet_udp = 0
-		self.enable_4g_reconnect = 0 # yes = 1 no = 0
+		self.enable_4g_reconnect = 1 # yes = 1 no = 0

@@ -42,7 +42,7 @@ device_name = conf.device_name
 ###################################### enable serial port service #############################################################################
 
 # start serial port service
-os.system('sudo systemctl restart serial_port.service')
+# os.system('sudo systemctl restart serial_port.service')
 
 ###################################### create internal udp tcp client #############################################################################
 
@@ -98,8 +98,8 @@ def listening_from_clients(client):
 
 		# internet_lost_handle
 		client.toc = get_utc_time()
-		if (client.toc - client.tic) > 50000: 
-		    # check internet or server every 5s
+		if (client.toc - client.tic) > 200000: 
+		    # check internet or server every 20s
 		    # because ffmpeg reconnect time = 4s
 			client.tic = get_utc_time()
 			if not mqtt_client1.server_alive:

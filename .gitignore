@@ -1,1 +1,4 @@
 .env_py36
+.txt
+.whl
+.pyc

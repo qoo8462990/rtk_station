@@ -16,10 +16,13 @@ import math
 import socket
 from multiprocessing import Process
 import numpy as np
+import stat
 
 def get_utc_time():
     return int(datetime.datetime.now(tz=pytz.utc).timestamp() * 10000)
 
+def convertIpToInt(ip):
+    return sum([int(ipField) << 8*index for index, ipField in enumerate(reversed(ip.split('.')))])
 
 conf = configuration.avicon_computer()
 avi = avilink.Monitor() 
@@ -297,65 +300,74 @@ decode.pkt_len = 0
 # gps serial port
 ser_gps = serial.Serial('/dev/ttyS1', 57600)
 
-# 4g serial port
-_4g_start_port  = 2
-while True:
-	time.sleep(1)
+if conf.enable_4g:
+	# 4g serial port
+	_4g_start_port  = 2
+	while True:
+		time.sleep(1)
+	
+		_4g_usb_port = '/dev/ttyUSB'+str(_4g_start_port)
+		try:
+			print("trying to open 4G port.." + _4g_usb_port)
+			ser_try_4G_port1 = serial.Serial(
+					port=_4g_usb_port,
+					baudrate=115200,
+					parity=serial.PARITY_NONE,
+					stopbits=serial.STOPBITS_ONE,
+					bytesize=serial.EIGHTBITS,
+					timeout=1
+			)
+			break;
+		except serial.SerialException:
+			_4g_start_port = _4g_start_port+1
+	
+	# reset 4g dongle / release sim card, wrong ttyUSB
+	ser_try_4G_port1.write(bytes(b'AT+QPOWD\r'))
+	ser_try_4G_port1.close()
+	print('reset 4G dongle')
+	
+	# wait for 4g reset / ttyUSB disappear
+	while True:
+	        time.sleep(1)
+	        print('Waiting 4G dongle sleep...')
+	        # 4g hardware disconnect check
+	        _4g_avlive_port2 = os.path.exists(_4g_usb_port)
+	        if _4g_avlive_port2 == False :
+	        	print('4g is going to RESTART')
+	        	break
+	
+	time.sleep(1)    	
+	
+	# wait for 4g start / it should be ttyUSB2
+	while True:
+	        time.sleep(1)
+	        print('Checking 4G dongle alive ?')
+	        # 4g hardware disconnect check
+	        _4g_avlive_port2 = os.path.exists('/dev/ttyUSB2')
+	        if _4g_avlive_port2 == True :
+	        	print('4g dongle WAKE')
+	        	break
+	
+	ser_try_4G_port1 = serial.Serial(
+					port='/dev/ttyUSB2',
+					baudrate=115200,
+					parity=serial.PARITY_NONE,
+					stopbits=serial.STOPBITS_ONE,
+					bytesize=serial.EIGHTBITS,
+					timeout=1
+			)
 
-	_4g_usb_port = '/dev/ttyUSB'+str(_4g_start_port)
-	try:
-		print("trying to open 4G port.." + _4g_usb_port)
-		ser_try_4G_port1 = serial.Serial(
-				port=_4g_usb_port,
-				baudrate=115200,
-				parity=serial.PARITY_NONE,
-				stopbits=serial.STOPBITS_ONE,
-				bytesize=serial.EIGHTBITS,
-				timeout=1
-		)
-		break;
-	except serial.SerialException:
-		_4g_start_port = _4g_start_port+1
+	# time.sleep(3)
+	os.system('sudo systemctl restart 4g_online.service')
+	os.system('sudo systemctl restart 4g_ppp_replace.service')
+else:
+	os.system('sudo systemctl stop 4g_online.service')
 
-# reset 4g dongle / release sim card, wrong ttyUSB
-ser_try_4G_port1.write(bytes(b'AT+QPOWD\r'))
-ser_try_4G_port1.close()
-print('reset 4G dongle')
-
-# wait for 4g reset / ttyUSB disappear
-while True:
-        time.sleep(1)
-        print('Waiting 4G dongle sleep...')
-        # 4g hardware disconnect check
-        _4g_avlive_port2 = os.path.exists(_4g_usb_port)
-        if _4g_avlive_port2 == False :
-        	print('4g is going to RESTART')
-        	break
-
-time.sleep(1)    	
-
-# wait for 4g start / it should be ttyUSB2
-while True:
-        time.sleep(1)
-        print('Checking 4G dongle alive ?')
-        # 4g hardware disconnect check
-        _4g_avlive_port2 = os.path.exists('/dev/ttyUSB2')
-        if _4g_avlive_port2 == True :
-        	print('4g dongle WAKE')
-        	break
-
-ser_try_4G_port1 = serial.Serial(
-				port='/dev/ttyUSB2',
-				baudrate=115200,
-				parity=serial.PARITY_NONE,
-				stopbits=serial.STOPBITS_ONE,
-				bytesize=serial.EIGHTBITS,
-				timeout=1
-		)
-
-# time.sleep(3)
-os.system('sudo systemctl restart 4g_online.service')
-os.system('sudo systemctl restart 4g_ppp_replace.service')
+# apply google dns
+# Define file params
+# os.umask(0o000)
+# with open(os.open('/etc/resolv.conf', os.O_CREAT | os.O_WRONLY, 0o777), 'w') as fh:
+# 	fh.write('nameserver 192.168.1.1\nnameserver 1.1.1.1\nnameserver 1.0.0.1\n')
 
 print('************************** Start Landing Platform Broadcast **************************')
 
@@ -407,6 +419,31 @@ def gps_rtk_listener():
 	
 				# print(mag_status_pkt)
 
+def serial_wifi_sending():
+	tic = 0
+	toc = 0
+
+	while True:
+		# internet_lost_handle
+		toc = get_utc_time()
+		if (toc - tic) > 10000: 
+
+			send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+                                                            0,
+                                                            conf.enable_4g,
+			                                                0,
+			                                                0,
+			                                                0,
+			                                                0)
+			# ser.write(send_buff)
+			# print(binascii.hexlify(send_buff))
+			if conf.is_unix_udp:
+				client1.sendall(send_buff)
+			else:
+				client1.sendto(send_buff, client1_address)
+			
+			tic = get_utc_time()
+
 def serial_4g_send_at():
 	tic = 0
 	toc = 0
@@ -450,11 +487,12 @@ def serial_4g_receive():
 				csq_value = at_command_info[1].split(",")
 				# print('4G port1: ' + at_command_info[0],csq_value[0],csq_value[1])
 				
-				send_buff, length = avi.pack_4g_module_info_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+       	
+				send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+            	                                                0,
+            	                                                conf.enable_4g,
 				                                                int(csq_value[0]),
 				                                                int(csq_value[1]),
-				                                                0,
-				                                                0,
 				                                                0,
 				                                                0)
 				# ser.write(send_buff)
@@ -488,6 +526,10 @@ if __name__ == '__main__':
 
 	p1 = Process(target=gps_rtk_listener).start()
 
-	if conf.enable_4g_reconnect:
+	if conf.enable_4g:
+		print('connecting using lte')
 		p2 = Process(target=serial_4g_send_at).start()
 		p3 = Process(target=serial_4g_receive).start()
+	else:
+		print('connecting using wifi')
+		p4 = Process(target=serial_wifi_sending).start()

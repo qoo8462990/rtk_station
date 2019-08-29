@@ -1,7 +1,7 @@
 [Unit]
 Description=landing platform mqtt_service service
-Require=network-wait-online.service 
-After=4g_ppp_replace.service
+Require=rc-local.service
+After=rc-local.service
 [Service]
 User=avilon
 Type=idle

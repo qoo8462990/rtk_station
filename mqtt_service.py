@@ -104,7 +104,7 @@ def listening_from_clients(client):
 			client.tic = get_utc_time()
 			if not mqtt_client1.server_alive:
 				print('server_timout or dead or internet lost')
-				os.system('sudo systemctl restart mqtt_avicon.service')
+				os.system('sudo systemctl restart mqtt_avicon.service && sudo systemctl restart serial_port.service')
 			client.server_alive = False
 
 

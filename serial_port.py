@@ -17,6 +17,7 @@ import socket
 from multiprocessing import Process
 import numpy as np
 import stat
+import psutil
 
 def get_utc_time():
     return int(datetime.datetime.now(tz=pytz.utc).timestamp() * 10000)
@@ -300,75 +301,117 @@ decode.pkt_len = 0
 # gps serial port
 ser_gps = serial.Serial('/dev/ttyS1', 57600)
 
-if conf.enable_4g:
-	# 4g serial port
-	_4g_start_port  = 2
-	while True:
-		time.sleep(1)
-	
-		_4g_usb_port = '/dev/ttyUSB'+str(_4g_start_port)
-		try:
-			print("trying to open 4G port.." + _4g_usb_port)
-			ser_try_4G_port1 = serial.Serial(
-					port=_4g_usb_port,
-					baudrate=115200,
-					parity=serial.PARITY_NONE,
-					stopbits=serial.STOPBITS_ONE,
-					bytesize=serial.EIGHTBITS,
-					timeout=1
-			)
-			break;
-		except serial.SerialException:
-			_4g_start_port = _4g_start_port+1
-	
-	# reset 4g dongle / release sim card, wrong ttyUSB
-	ser_try_4G_port1.write(bytes(b'AT+QPOWD\r'))
-	ser_try_4G_port1.close()
-	print('reset 4G dongle')
-	
-	# wait for 4g reset / ttyUSB disappear
-	while True:
-	        time.sleep(1)
-	        print('Waiting 4G dongle sleep...')
-	        # 4g hardware disconnect check
-	        _4g_avlive_port2 = os.path.exists(_4g_usb_port)
-	        if _4g_avlive_port2 == False :
-	        	print('4g is going to RESTART')
-	        	break
-	
-	time.sleep(1)    	
-	
-	# wait for 4g start / it should be ttyUSB2
-	while True:
-	        time.sleep(1)
-	        print('Checking 4G dongle alive ?')
-	        # 4g hardware disconnect check
-	        _4g_avlive_port2 = os.path.exists('/dev/ttyUSB2')
-	        if _4g_avlive_port2 == True :
-	        	print('4g dongle WAKE')
-	        	break
-	
-	ser_try_4G_port1 = serial.Serial(
-					port='/dev/ttyUSB2',
-					baudrate=115200,
-					parity=serial.PARITY_NONE,
-					stopbits=serial.STOPBITS_ONE,
-					bytesize=serial.EIGHTBITS,
-					timeout=1
-			)
 
-	# time.sleep(3)
+###################################### check internet provider #############################################################################
+def check_4g_available_sequence():
+	ttydevice_name = []
+	for i in range(10):
+		check_usb_name = '/dev/ttyUSB'+str(i)
+		is_usb_alive = os.path.exists(check_usb_name)
+		if is_usb_alive == True: 
+			ttydevice_name.append(check_usb_name)
+	
+	
+	# usb can only install 4g dongle ############################
+	if len(ttydevice_name) == 4:
+		print(ttydevice_name)
+	
+		_4g_at_cmd_port = ttydevice_name[2]
+		ser_4g_at_cmd_port = serial.Serial(
+						port=_4g_at_cmd_port,
+						baudrate=115200,
+						parity=serial.PARITY_NONE,
+						stopbits=serial.STOPBITS_ONE,
+						bytesize=serial.EIGHTBITS,
+						timeout=1)
+	
+		ser_4g_at_cmd_port.write(bytes(b'AT+CPIN?\r'))
+	# check 4g is avaliable sequence
+	rx_buffer = bytearray()
+	while True: 
+		ser_4g_at_cmd_port.write(bytes(b'AT+CPIN?\r'))
+		rx_buffer = ser_4g_at_cmd_port.readline()
+		at_command = str(rx_buffer, encoding = "utf-8")
+		at_command_info = at_command.split( )
+	
+		if len(at_command_info) == 3: # CM ERROR MSG 
+			if at_command_info[0] == '+CME' and at_command_info[1] == 'ERROR:':
+				print('sim card error')
+				# restart 4g device
+				ser_4g_at_cmd_port.write(bytes(b'AT+QPOWD\r'))
+				ser_4g_at_cmd_port.close()
+				return False
+	
+		if len(at_command_info) == 2: # cpin len
+			if at_command_info[0] == '+CPIN:' and at_command_info[1] == 'READY':
+				print('sim card is ready')
+				ser_4g_at_cmd_port.close()
+				return True
+
+def check_ethernet_available_sequence():
+	try:
+		ip_ethernet = os.popen('ip addr show eth0').read().split("inet")[1].split("/")[0]
+		print(ip_ethernet)
+		return True
+	except Exception as e:
+		return False
+
+
+
+def check_wifi_available_sequence():
+	addrs = psutil.net_if_addrs()
+	if_addrs = sorted(addrs.keys())
+	wireless_interface ='N/A'
+	for addr in if_addrs:
+	    if addr[0:2] == 'wl':
+	        wireless_interface = addr
+	        # enhace wifi power
+	        os.system('iwconfig '+wireless_interface+' txpower 30')
+	        print('wireless interface address: ',addr)
+	        break
+	try:
+		ip_wireless = os.popen('ip addr show '+wireless_interface).read().split("inet")[1].split("/")[0]
+		print(ip_wireless)
+		return True
+	except Exception as e:
+		return False
+
+
+###################################### check internet provider #############################################################################
+if check_ethernet_available_sequence() == True:
+	print('using ethernet')
+	conf.enable_4g = 2
+	os.system('sudo systemctl stop 4g_online.service')
+elif check_wifi_available_sequence() == True:
+	print('using wifi')
+	conf.enable_4g = 0
+	os.system('sudo systemctl stop 4g_online.service')
+elif check_4g_available_sequence() == True:
+	print('using 4g')
+	conf.enable_4g = 1
 	os.system('sudo systemctl restart 4g_online.service')
 	os.system('sudo systemctl restart 4g_ppp_replace.service')
+
+	ttydevice_name = []
+	for i in range(10):
+		check_usb_name = '/dev/ttyUSB'+str(i)
+		is_usb_alive = os.path.exists(check_usb_name)
+		if is_usb_alive == True: 
+			ttydevice_name.append(check_usb_name)
+
+	ser_4g_at_cmd_port = serial.Serial(
+					port=ttydevice_name[2],
+					baudrate=115200,
+					parity=serial.PARITY_NONE,
+					stopbits=serial.STOPBITS_ONE,
+					bytesize=serial.EIGHTBITS,
+					timeout=1)
 else:
-	os.system('sudo systemctl stop 4g_online.service')
+	print('no internet avaliable')
+	os.system('sudo systemctl restart serial_port.service')
+	exit()
 
-# apply google dns
-# Define file params
-# os.umask(0o000)
-# with open(os.open('/etc/resolv.conf', os.O_CREAT | os.O_WRONLY, 0o777), 'w') as fh:
-# 	fh.write('nameserver 192.168.1.1\nnameserver 1.1.1.1\nnameserver 1.0.0.1\n')
-
+################################################################################################################################################################################################
 print('************************** Start Landing Platform Broadcast **************************')
 
 def gps_rtk_listener():
@@ -419,7 +462,8 @@ def gps_rtk_listener():
 	
 				# print(mag_status_pkt)
 
-def serial_wifi_sending():
+
+def process_ethernet_sending():
 	tic = 0
 	toc = 0
 
@@ -444,7 +488,65 @@ def serial_wifi_sending():
 			
 			tic = get_utc_time()
 
-def serial_4g_send_at():
+def process_wifi_sending():
+	tic = 0
+	toc = 0
+
+	# check wireless interface address
+	addrs = psutil.net_if_addrs()
+	if_addrs = sorted(addrs.keys())
+
+	wireless_interface ='N/A'
+	for addr in if_addrs:
+		if addr[0:2] == 'wl':
+			wireless_interface = addr
+			# enhace wifi power
+			os.system('iwconfig '+wireless_interface+' txpower 30')
+			print('wireless interface address: ',addr)
+			break
+
+	tic = 0
+	toc = 0
+	while True:
+		# internet_lost_handle
+		toc = get_utc_time()
+		if (toc - tic) > 10000: 
+			try:
+				#this code only for asus wifi dongle
+				ip = os.popen('ip addr show '+wireless_interface).read().split("inet")[1].split("/")[0]
+				cmd = "iwconfig "+wireless_interface+" | grep Signal | /usr/bin/awk '{print $4}' | /usr/bin/cut -d'=' -f2"
+				strDbm = os.popen(cmd).read()
+				if (strDbm):
+					try: 
+						dbm = int(os.popen(cmd).read())
+						quality = 2 * (dbm + 100)
+					except ValueError:
+						signal = strDbm.split('/')
+						dbm=int((int(signal[0])/2)-100)
+						quality = 2 * (dbm + 100)
+					print (wireless_interface,ip,dbm,quality)
+					send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_AVICON_COMPUTER,
+													convertIpToInt(ip),
+													conf.enable_4g,
+													abs(dbm),
+													quality,
+													0,
+													0)
+					# route internet status to flight control
+					ser.write(send_buff)
+			
+					# if conf.is_unix_udp:
+					#     client1.sendall(send_buff)
+					# else:
+					#     client1.sendto(send_buff, client1_address)
+				else:
+					print ('Not in range or no Wi-Fi signal.')
+			except OSError:
+				print ('Not in range or no Wi-Fi signal.')
+			
+			tic = get_utc_time()
+
+def process_4g_send_at():
 	tic = 0
 	toc = 0
 	enable_4g_send_at = True
@@ -456,13 +558,13 @@ def serial_4g_send_at():
 
 			if enable_4g_send_at:
 				try:
-					ser_try_4G_port1.write(bytes(b'AT+CSQ\r'))
+					ser_4g_at_cmd_port.write(bytes(b'AT+CSQ\r'))
 				except serial.SerialException:
 					enable_4g_send_at = False
 	
 				try:
 					print('AT send AT+CPIN?')
-					ser_try_4G_port1.write(bytes(b'AT+CPIN?\r'))
+					ser_4g_at_cmd_port.write(bytes(b'AT+CPIN?\r'))
 				except serial.SerialException:
 					enable_4g_send_at = False
 	
@@ -471,12 +573,12 @@ def serial_4g_send_at():
 
 
 
-def serial_4g_receive():
+def process_4g_receive():
 
 	rx_buffer = bytearray()
 	while True: 
 
-		rx_buffer = ser_try_4G_port1.readline()
+		rx_buffer = ser_4g_at_cmd_port.readline()
 		at_command = str(rx_buffer, encoding = "utf-8")
 		at_command_info = at_command.split( )
 		print(at_command)
@@ -507,12 +609,12 @@ def serial_4g_receive():
 			if at_command_info[0] == '+CME' and at_command_info[1] == 'ERROR:':
 				print('sim card error')
 				# os.system('sudo systemctl stop serial_port.service')
-				# ser_try_4G_port1.write(bytes(b'AT+CFUN=1\r'))
+				# ser_4g_at_cmd_port.write(bytes(b'AT+CFUN=1\r'))
 				# if conf.enable_4g_reconnect:
 				# 	os.system('sudo reboot')
 				# else:
 				# 	os.system('sudo systemctl restart deploy.service')
-				# ser_try_4G_port1.close()
+				# ser_4g_at_cmd_port.close()
 		rx_buffer = bytearray()
 
 
@@ -526,10 +628,13 @@ if __name__ == '__main__':
 
 	p1 = Process(target=gps_rtk_listener).start()
 
-	if conf.enable_4g:
-		print('connecting using lte')
-		p2 = Process(target=serial_4g_send_at).start()
-		p3 = Process(target=serial_4g_receive).start()
-	else:
+	if conf.enable_4g == 0:
 		print('connecting using wifi')
-		p4 = Process(target=serial_wifi_sending).start()
+		p2 = Process(target=process_wifi_sending).start()
+	elif conf.enable_4g == 1:
+		print('connecting using lte')
+		p3 = Process(target=process_4g_send_at).start()
+		p4 = Process(target=process_4g_receive).start()
+	elif conf.enable_4g == 2:
+		print('connecting using ethernet')
+		p5 = Process(target=process_ethernet_sending).start()

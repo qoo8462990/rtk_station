@@ -1,4 +1,4 @@
-f=open('/home/avilon/landing_platform_nanopi/configuration')
+f=open('/home/avilon/cm_nanopi/configuration')
 lines=f.readlines()
 
 _device_name = lines[0].split('\n')

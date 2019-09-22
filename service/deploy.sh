@@ -30,10 +30,11 @@ sudo systemctl daemon-reload
 sudo systemctl start mqtt_service.service
 sudo systemctl enable mqtt_service.service
 
-echo "depply service_check..."
-sudo systemctl stop service_check.service
-sudo cp ./service_check.service /lib/systemd/system/service_check.service
-sudo chmod 644 /lib/systemd/system/service_check.service
+echo "depply rtk_base_correction..."
+sudo systemctl stop rtk_base_correction.service
+sudo cp ./rtk_base_correction.service /lib/systemd/system/rtk_base_correction.service
+sudo chmod 644 /lib/systemd/system/rtk_base_correction.service
 sudo systemctl daemon-reload
-sudo systemctl start service_check.service
-sudo systemctl enable service_check.service
+sudo systemctl start rtk_base_correction.service
+sudo systemctl enable rtk_base_correction.service
+

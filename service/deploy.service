@@ -2,7 +2,7 @@
 Description=deploy FMU service
 [Service]
 Type=oneshot
-ExecStart=/bin/bash -c "/home/avilon/landing_platform_nanopi/service/deploy.sh"
+ExecStart=/bin/bash -c "/home/avilon/cm_nanopi/service/deploy.sh"
 RemainAfterExit=yes
 [Install]
 WantedBy=multi-user.target

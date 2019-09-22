@@ -118,7 +118,7 @@ def on_message(client, userdata, message):
 
 mqtt_client1 = mqtt.Client(device_name)
 mqtt_client1.username_pw_set(username=device_name,password=device_name)
-mqtt_client1.tls_set('/home/avilon/landing_platform_nanopi/key/'+broker_address+'.crt')
+mqtt_client1.tls_set('/home/avilon/cm_nanopi/key/'+broker_address+'.crt')
 mqtt_client1.on_message = on_message
 mqtt_client1.connect(broker_address,port,keepalive=20)
 mqtt_client1.subscribe("Security/system_info/time")

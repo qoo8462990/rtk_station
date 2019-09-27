@@ -104,24 +104,28 @@ def listening_from_clients(client):
 			client.tic = get_utc_time()
 			if not mqtt_client1.server_alive:
 				print('server_timout or dead or internet lost')
-				os.system('sudo systemctl restart mqtt_avicon.service && sudo systemctl restart serial_port.service')
+				os.system('sudo systemctl restart mqtt_service.service && sudo systemctl restart serial_port.service')
 			client.server_alive = False
 
 
 ###################################### mqtt service init #########################################################
 def on_message(client, userdata, message):
-    # print("message topic: ", message.topic)
+    print("message topic: ", message.topic)
     if message.topic == 'Security/system_info/time':
         client.server_latency = get_utc_time()-int(message.payload)
         client.server_alive = True
-
+def on_subscribe(client, userdata, mid, granted_qos):
+    print("subcribe : ", client, userdata, mid, granted_qos)
+    
 
 mqtt_client1 = mqtt.Client(device_name)
 mqtt_client1.username_pw_set(username=device_name,password=device_name)
 mqtt_client1.tls_set('/home/avilon/cm_nanopi/key/'+broker_address+'.crt')
 mqtt_client1.on_message = on_message
+mqtt_client1.on_subscribe = on_subscribe
 mqtt_client1.connect(broker_address,port,keepalive=20)
 mqtt_client1.subscribe("Security/system_info/time")
+mqtt_client1.subscribe("Security/mqtt_server/"+conf.device_name+"/avilink")
 mqtt_client1.loop_start()
 mqtt_client1.server_alive = True
 mqtt_client1.server_latency = 0 
@@ -132,7 +136,7 @@ mqtt_client1.num_of_bytes = 0
 mqtt_client1.rx_buffer = bytearray()
 
 mqtt_client1.tic = get_utc_time()
-print('Starting rounting landing_platform -> server')
+print('Starting rounting rtk infomation -> server')
 
 
 listening_from_clients(mqtt_client1)

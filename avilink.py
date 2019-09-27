@@ -36,19 +36,20 @@ AVILINK_COMPONENT_ID_PCU	=	0x02
 AVILINK_COMPONENT_ID_DV	= 0x03
 AVILINK_COMPONENT_ID_RGB_Panel = 0x04
 AVILINK_COMPONENT_ID_Landing_Platform =0x05
-AVILINK_COMPONENT_ID_Vision_Module = 0x06
+AVILINK_COMPONENT_ID_IMU_CALIBRATOR = 0x06
 AVILINK_COMPONENT_ID_AVICON_COMPUTER = 0x07
+AVILINK_COMPONENT_ID_AVISION = 0x08
+AVILINK_COMPONENT_ID_RTK_STATION = 0x09
 
 AVILINK_HEARTBEAT_PKT_ID = 1
 AVILINK_LINK_ATTITUDE_DATA_ID = 4
 AVILINK_LINK_GPS_STATUS_ID = 5
 AVILINK_INTERNET_INFO_PKT_ID = 35
 AVILINK_PING_LATENCY_PKT_ID = 21
-
+AVILINK_BATTERY_STATUS_PKT_ID = 18
 AVILINK_LANDING_PLATFORM_GPS_PKT_ID = 25
 AVILINK_LANDING_PLATFORM_MAG_PKT_ID = 30
-
-
+AVILINK_RTK_EXT_INFO_PKT_ID = 45
 
 # class AviLinkPacket(object):
 # 	crc32:int = 0
@@ -368,6 +369,63 @@ class Monitor:
 							payload)
 		return final_packet, length
 
+
+	pack_rtk_ext_info_cnt = 0
+	def pack_rtk_ext_info_pkt(self,
+								comonpent_id,
+								itow,
+								gSpeed,
+								headMot,
+								sAcc,
+								headAcc,
+								dur,
+								obs,
+								meanAcc,
+								reserved4,
+								reserved5,
+								reserved6,
+								reserved7,
+								reserved8,
+								reserved9,
+								reserved10,
+								flags,
+								valid,
+								active,
+								reserved13):
+
+		self.pack_rtk_ext_info_cnt+=1
+		if self.pack_rtk_ext_info_cnt >255:
+			self.pack_rtk_ext_info_cnt = 0
+		payload = bytearray(pack("<IiiIIIIIiiiHHHHBBBB",
+								itow,
+								gSpeed,
+								headMot,
+								sAcc,
+								headAcc,
+								dur,
+								obs,
+								meanAcc,
+								reserved4,
+								reserved5,
+								reserved6,
+								reserved7,
+								reserved8,
+								reserved9,
+								reserved10,
+								flags,
+								valid,
+								active,
+								reserved13))
+
+		final_packet, length = self.finalize_packet(AVILINK_OPERATION_BROADCAST,
+							len(payload), 
+							comonpent_id, 
+							AVILINK_COMPONENT_ID_NONE, 
+							AVILINK_RTK_EXT_INFO_PKT_ID,
+							self.pack_rtk_ext_info_cnt, 
+							payload)
+		return final_packet, length
+
 	pack_ping_latency_cnt = 0
 	def pack_ping_latency_pkt(self,comonpent_id,resp):
 
@@ -393,20 +451,18 @@ class Monitor:
 								internet_type,
 								rssi,
 								channel_bit_err_rate,
-								reserved1,
-								reserved2):
+								internet_device_voltage):
 
 		self.pack_internet_info_cnt+=1
 		if self.pack_internet_info_cnt >255:
 			self.pack_internet_info_cnt = 0
 
-		payload = bytearray(pack("<IBBBBB",
+		payload = bytearray(pack("<IBBBH",
 								ip,
 								internet_type,
 								rssi,
 								channel_bit_err_rate,
-								reserved1,
-								reserved2))
+								internet_device_voltage))
 
 		final_packet, length = self.finalize_packet(AVILINK_OPERATION_BROADCAST,
 							len(payload), 
@@ -416,6 +472,35 @@ class Monitor:
 							self.pack_internet_info_cnt, 
 							payload)
 		return final_packet, length
+
+	pack_battery_status_cnt = 0
+	def pack_battery_status_pkt(self,
+								comonpent_id,
+								vbatt,
+								ibatt,
+								reserved,
+								state):
+
+		self.pack_battery_status_cnt+=1
+		if self.pack_battery_status_cnt >255:
+			self.pack_battery_status_cnt = 0
+
+		payload = bytearray(pack("<fffH",
+								vbatt,
+								ibatt,
+								reserved,
+								state))
+
+		final_packet, length = self.finalize_packet(AVILINK_OPERATION_BROADCAST,
+							len(payload), 
+							comonpent_id, 
+							AVILINK_COMPONENT_ID_NONE, 
+							AVILINK_BATTERY_STATUS_PKT_ID,
+							self.pack_battery_status_cnt, 
+							payload)
+		return final_packet, length
+
+
 	def decode_gps_status(self, packet):
 		if isinstance(packet,AviLinkPacket) is not True:
 			print("wrong type!")
@@ -445,3 +530,8 @@ class Monitor:
 		if isinstance(packet,AviLinkPacket) is not True:
 			print("wrong type!")
 		return unpack("<B",packet.payload)
+
+	def decode_rtk_ext_info(self, packet):
+		if isinstance(packet,AviLinkPacket) is not True:
+			print("wrong type!")
+		return unpack("<IiiIIIIIiiiHHHHBBBB",packet.payload)

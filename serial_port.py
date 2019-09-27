@@ -74,65 +74,26 @@ else:
 
 
 
-#########################################################################################################
-LINK_START_BYTE = b'\x77'
-LINK_OPERATION_COMMAND = b'\xaa'
-LINK_OPERATION_RESPONSE = b'\xab'
-LINK_OPERATION_BROADCAST = b'\xac'
-LINK_ID_APP = b'\xFF'
-LINK_ID_HGPS = b'\x01'
-LINK_ID_LANDING_PLATFORM = b'\x05'
-LINK_ID_NONE = b'\x00'
-crc32_func = crcmod.mkCrcFun(0x104c11db7, initCrc=0xFFFFFFFF, xorOut=0, rev=False)
-verbose = True
-
-def crc32_padding(data):
-
-	if len(data)%4 == 0 :
-		return data
-	elif len(data)%4 == 1:
-		return data+bytearray(b'\x00\x00\x00')
-	elif len(data)%4 == 2:
-		return data+bytearray(b'\x00\x00')
-	elif len(data)%4 == 3:
-		return data+bytearray(b'\x00')
-	else:
-		print("error!")
-		return data
-
-
-
+############################################## AVILON UBX PROTOCOL DECODE###########################################################
 AVILON_GPS_MODULE_BYTE = 0x04
-AVILON_MAG_BYTE = 0xA2
-AVILON_GPS_BYTE = 0xA3
+AVILON_MAG_BYTE =  0xA2
+AVILON_GPS_BYTE =  0xA3
+AVILON_RTK_BYTE =  0xB3
+AVILON_BATT_BYTE = 0xC3
 AVILON_MAG_LEN	= 6
 AVILON_GPS_LEN	= 42
-
+AVILON_RTK_LEN	= 56
+AVILON_BATT_LEN	= 12
 
 AVILON_GPS_PARSE_STATE_IDLE = 0
 AVILON_GPS_PARSE_STATE_GOT_GPS_MODULE = 1
 AVILON_GPS_PARSE_STATE_GOT_GPS = 2
 AVILON_GPS_PARSE_STATE_GOT_MAG = 3
-AVILON_GPS_PARSE_STATE_GOT_PAYLOAD = 4
-AVILON_GPS_PARSE_STATE_GOT_CK = 5
+AVILON_GPS_PARSE_STATE_GOT_RTK = 4
+AVILON_GPS_PARSE_STATE_GOT_BATT = 5
+AVILON_GPS_PARSE_STATE_GOT_PAYLOAD = 6
+AVILON_GPS_PARSE_STATE_GOT_CK = 7
 
-class UBX:
- 	pass
-        
-
-ubx_pvt = UBX()
-# ubx_pvt.fixtype = 0
-# ubx_pvt.sv_num= 0
-# ubx_pvt.long=0
-# ubx_pvt.lat=0
-# ubx_pvt.height=0
-# ubx_pvt.hAcc=9999999
-# ubx_pvt.vAcc=9999999
-# ubx_pvt.vn=0
-# ubx_pvt.ve=0
-# ubx_pvt.vd=0
-# ubx_pvt.sAcc=9999999
-# ubx_pvt.hDOP=9999999
 @attr.s
 class GPS_Status_pkt(object):
 
@@ -148,6 +109,7 @@ class GPS_Status_pkt(object):
 	vAcc	=attr.ib(type=int, default=99999)
 	numSV	=attr.ib(type=int, default=0)
 	gpsFix	=attr.ib(type=int, default=0)
+
 @attr.s
 class MAG_Status_pkt(object):
 
@@ -155,14 +117,50 @@ class MAG_Status_pkt(object):
 	x = attr.ib(type=int, default=0) 
 	y = attr.ib(type=int, default=0)
 	z = attr.ib(type=int, default=0)
+
+@attr.s
+class RTK_Status_pkt(object):
+	itow = attr.ib(type=int, default=0) 
+	gSpeed = attr.ib(type=int, default=0) 
+	headMot = attr.ib(type=int, default=0) 
+	sAcc = attr.ib(type=int, default=0) 
+	headAcc = attr.ib(type=int, default=0) 
+	dur = attr.ib(type=int, default=0) 
+	obs = attr.ib(type=int, default=0) 
+	meanAcc = attr.ib(type=int, default=0) 
+	reserved4 = attr.ib(type=int, default=0) 
+	reserved5 = attr.ib(type=int, default=0) 
+	reserved6 = attr.ib(type=int, default=0) 
+	reserved7 = attr.ib(type=int, default=0) 
+	reserved8 = attr.ib(type=int, default=0) 
+	reserved9 = attr.ib(type=int, default=0) 
+	reserved10 = attr.ib(type=int, default=0) 
+	flags = attr.ib(type=int, default=0) 
+	valid = attr.ib(type=int, default=0) 
+	active = attr.ib(type=int, default=0) 
+	reserved13 = attr.ib(type=int, default=0) 
+
+class BATT_Status_pkt(object):
+
+	v_batt = attr.ib(type=int, default=0) 
+	dummy1 = attr.ib(type=int, default=0)
+	dummy2 = attr.ib(type=int, default=0)
+	dummy3 = attr.ib(type=int, default=0)
+	dummy4 = attr.ib(type=int, default=0)
+	dummy5 = attr.ib(type=int, default=0)
+
 @attr.s
 class GPS_update_flag(object):
 
 	avilon_gps	=attr.ib(type=int, default=0) 
 	avilon_mag	=attr.ib(type=int, default=0)
+	avilon_rtk	=attr.ib(type=int, default=0) 
+	avilon_batt	=attr.ib(type=int, default=0)
 
 	avilon_gps_prec	=attr.ib(type=int, default=0) 
 	avilon_mag_prec	=attr.ib(type=int, default=0)
+	avilon_rtk_prec	=attr.ib(type=int, default=0)
+	avilon_batt_prec =attr.ib(type=int, default=0) 
 
 def heading_no_cali_sense():
 	
@@ -175,6 +173,8 @@ def heading_no_cali_sense():
 
 mag_status_pkt = MAG_Status_pkt()
 gps_status_pkt = GPS_Status_pkt()
+rtk_status_pkt = RTK_Status_pkt()
+batt_status_pkt = BATT_Status_pkt()
 gps_module_update_flag = GPS_update_flag()
 
 def decode(b):
@@ -194,6 +194,14 @@ def decode(b):
 			decode.idx = decode.idx +1
 		elif b == AVILON_MAG_BYTE:
 			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_MAG
+			decode.buffer.append(b)
+			decode.idx = decode.idx +1
+		elif b == AVILON_RTK_BYTE:
+			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_RTK
+			decode.buffer.append(b)
+			decode.idx = decode.idx +1
+		elif b == AVILON_BATT_BYTE:
+			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_BATT
 			decode.buffer.append(b)
 			decode.idx = decode.idx +1
 		else:
@@ -217,6 +225,23 @@ def decode(b):
 		if decode.idx >= (decode.pkt_len + 4):
 			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_CK
 
+	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_RTK:
+		decode.pkt_len = AVILON_RTK_LEN;
+
+		decode.buffer.append(b)
+		decode.idx = decode.idx +1
+
+		if decode.idx >= (decode.pkt_len + 4):
+			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_CK
+
+	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_BATT:
+		decode.pkt_len = AVILON_BATT_LEN;
+
+		decode.buffer.append(b)
+		decode.idx = decode.idx +1
+
+		if decode.idx >= (decode.pkt_len + 4):
+			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_CK
 	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_PAYLOAD:
 		
 		decode.parse_state = AVILON_GPS_PARSE_STATE_IDLE
@@ -242,13 +267,6 @@ def decode(b):
 			gps_status_pkt.numSV  = int.from_bytes(decode.buffer[42:42+1], byteorder='little', signed=False)
 			gps_status_pkt.gpsFix = int.from_bytes(decode.buffer[43:43+1], byteorder='little', signed=False)
  
-			# UBXposLLH_itow 		= int.from_bytes(decode.buffer[2:2+4], byteorder='little', signed=False)
-			# UBXposLLH_lon 		= int.from_bytes(decode.buffer[4+6:6+4], byteorder='little', signed=True)
-			# UBXposLLH_lat 		= int.from_bytes(decode.buffer[8+6:10+4], byteorder='little', signed=True)
-			# UBXposLLH_height 	=  int.from_bytes(decode.buffer[12+6:16+6], byteorder='little', signed=True)
-			# UBXposLLH_hMSL 		=  int.from_bytes(decode.buffer[16+6:20+6], byteorder='little', signed=True)	
-			# UBXposLLH_hAcc 		=  int.from_bytes(decode.buffer[20+6:24+6], byteorder='little', signed=False)	
-			# UBXposLLH_VAcc 		=  int.from_bytes(decode.buffer[24+6:28+6], byteorder='little', signed=False)	
 			return AVILON_GPS_BYTE
 
 		if decode.pkt_len == AVILON_MAG_LEN:
@@ -264,6 +282,49 @@ def decode(b):
 
 			
 			return AVILON_MAG_BYTE
+
+		if decode.pkt_len == AVILON_RTK_LEN:
+			# print(binascii.hexlify(decode.buffer[:]))
+			# print("got rtk")
+			gps_module_update_flag.avilon_rtk = 1
+			gps_module_update_flag.avilon_rtk_prec += 1
+
+			rtk_status_pkt.itow = int.from_bytes(decode.buffer[2:2+4], byteorder='little', signed=True)
+			rtk_status_pkt.gSpeed = int.from_bytes(decode.buffer[6:6+4], byteorder='little', signed=True)
+			rtk_status_pkt.headMot = int.from_bytes(decode.buffer[10:10+4], byteorder='little', signed=True)
+			rtk_status_pkt.sAcc = int.from_bytes(decode.buffer[14:14+4], byteorder='little', signed=True)
+			rtk_status_pkt.headAcc = int.from_bytes(decode.buffer[18:18+4], byteorder='little', signed=True)
+			rtk_status_pkt.dur = int.from_bytes(decode.buffer[22:22+4], byteorder='little', signed=True)
+			rtk_status_pkt.obs = int.from_bytes(decode.buffer[26:26+4], byteorder='little', signed=True)
+			rtk_status_pkt.meanAcc = int.from_bytes(decode.buffer[30:30+4], byteorder='little', signed=True)
+			rtk_status_pkt.reserved4 = int.from_bytes(decode.buffer[34:34+4], byteorder='little', signed=True)
+			rtk_status_pkt.reserved5 = int.from_bytes(decode.buffer[38:38+4], byteorder='little', signed=True)
+			rtk_status_pkt.reserved6 = int.from_bytes(decode.buffer[42:42+4], byteorder='little', signed=True)
+			rtk_status_pkt.reserved7 = int.from_bytes(decode.buffer[46:46+2], byteorder='little', signed=True)
+			rtk_status_pkt.reserved8 = int.from_bytes(decode.buffer[48:48+2], byteorder='little', signed=True)
+			rtk_status_pkt.reserved9 = int.from_bytes(decode.buffer[50:50+2], byteorder='little', signed=True)
+			rtk_status_pkt.reserved10 = int.from_bytes(decode.buffer[52:52+2], byteorder='little', signed=True)
+			rtk_status_pkt.flags = int.from_bytes(decode.buffer[54:54+1], byteorder='little', signed=True)
+			rtk_status_pkt.valid = int.from_bytes(decode.buffer[55:55+1], byteorder='little', signed=True)
+			rtk_status_pkt.active = int.from_bytes(decode.buffer[56:56+1], byteorder='little', signed=True)
+			rtk_status_pkt.reserved13 = int.from_bytes(decode.buffer[57:57+1], byteorder='little', signed=True)
+
+			return AVILON_RTK_BYTE
+
+		if decode.pkt_len == AVILON_BATT_LEN:
+			# print(binascii.hexlify(decode.buffer[:]))
+			# print("got mag")
+			gps_module_update_flag.avilon_batt = 1
+			gps_module_update_flag.avilon_batt_prec += 1
+
+			batt_status_pkt.v_batt = int.from_bytes(decode.buffer[2:2+2], byteorder='little', signed=True)
+			batt_status_pkt.dummy1 = int.from_bytes(decode.buffer[4:4+2], byteorder='little', signed=True)
+			batt_status_pkt.dummy2 = int.from_bytes(decode.buffer[6:6+2], byteorder='little', signed=True)
+			batt_status_pkt.dummy3 = int.from_bytes(decode.buffer[8:8+2], byteorder='little', signed=True)
+			batt_status_pkt.dummy4 = int.from_bytes(decode.buffer[10:10+2], byteorder='little', signed=True)
+			batt_status_pkt.dummy5 = int.from_bytes(decode.buffer[12:12+2], byteorder='little', signed=True)
+			
+			return AVILON_BATT_BYTE
 		return 0
 
 	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_CK:
@@ -292,7 +353,6 @@ decode.parse_state = AVILON_GPS_PARSE_STATE_IDLE
 decode.buffer = []
 decode.idx = 0
 decode.pkt_len = 0
-
 
 
 
@@ -419,13 +479,14 @@ def gps_rtk_listener():
 	while True:
 	
 		rx_gps_byte = int.from_bytes(ser_gps.read(), byteorder='little', signed=False)
+
 		# gps_module_update_flag.precalar += decode(rx_byte)
 		# if gps_module_update_flag.precalar >= 30 and gps_module_update_flag.UBXposLLH_0x02 == 1 and gps_module_update_flag.UBXsol_0x06 == 1 and gps_module_update_flag.UBXvelned_0x12 ==1:
 		ret = decode(rx_gps_byte)
 		if ret == AVILON_GPS_BYTE:
 			if gps_module_update_flag.avilon_gps_prec >= 10:
 				gps_module_update_flag.avilon_gps_prec = 0
-				send_buff, length = avi.pack_landing_platform_gps_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+				send_buff, length = avi.pack_landing_platform_gps_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
 										gps_status_pkt.itow,
 										gps_status_pkt.lon,
 										gps_status_pkt.lat,
@@ -443,13 +504,13 @@ def gps_rtk_listener():
 				else:
 					client1.sendto(send_buff, client1_address)
 	
-				# print(gps_status_pkt)
+				print(gps_status_pkt)
 	
 		elif ret == AVILON_MAG_BYTE:
 	
 			if gps_module_update_flag.avilon_mag_prec >= 100:
 				gps_module_update_flag.avilon_mag_prec = 0
-				send_buff, length = avi.pack_landing_platform_mag_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+				send_buff, length = avi.pack_landing_platform_mag_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
 					mag_status_pkt.heading_no_cali,
 					mag_status_pkt.x,
 					mag_status_pkt.y,
@@ -460,8 +521,56 @@ def gps_rtk_listener():
 				else:
 					client1.sendto(send_buff, client1_address)
 	
-				# print(mag_status_pkt)
+				print(mag_status_pkt)
 
+		elif ret == AVILON_RTK_BYTE:
+		
+			if gps_module_update_flag.avilon_rtk_prec >= 10:
+				gps_module_update_flag.avilon_rtk_prec = 0
+
+				send_buff, length = avi.pack_rtk_ext_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
+															  rtk_status_pkt.itow,
+															  rtk_status_pkt.gSpeed,
+															  rtk_status_pkt.headMot,
+															  rtk_status_pkt.sAcc,
+															  rtk_status_pkt.headAcc,
+															  rtk_status_pkt.dur,
+															  rtk_status_pkt.obs,
+															  rtk_status_pkt.meanAcc,
+															  rtk_status_pkt.reserved4,
+															  rtk_status_pkt.reserved5,
+															  rtk_status_pkt.reserved6,
+															  rtk_status_pkt.reserved7,
+															  rtk_status_pkt.reserved8,
+															  rtk_status_pkt.reserved9,
+															  rtk_status_pkt.reserved10,
+															  rtk_status_pkt.flags,
+															  rtk_status_pkt.valid,
+															  rtk_status_pkt.active,
+															  rtk_status_pkt.reserved13)
+				if conf.is_unix_udp:
+					client1.sendall(send_buff)
+				else:
+					client1.sendto(send_buff, client1_address)
+
+				print(rtk_status_pkt)
+
+		elif ret == AVILON_BATT_BYTE:
+		
+			if gps_module_update_flag.avilon_batt_prec >= 10:
+				gps_module_update_flag.avilon_batt_prec = 0
+
+				send_buff, length = avi.pack_battery_status_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
+										batt_status_pkt.v_batt,
+										batt_status_pkt.dummy1,
+										batt_status_pkt.dummy2,
+										batt_status_pkt.dummy3)
+				if conf.is_unix_udp:
+					client1.sendall(send_buff)
+				else:
+					client1.sendto(send_buff, client1_address)
+				
+				print(batt_status_pkt)
 
 def process_ethernet_sending():
 	tic = 0
@@ -472,10 +581,9 @@ def process_ethernet_sending():
 		toc = get_utc_time()
 		if (toc - tic) > 10000: 
 
-			send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+			send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
                                                             0,
                                                             conf.enable_4g,
-			                                                0,
 			                                                0,
 			                                                0,
 			                                                0)
@@ -525,12 +633,11 @@ def process_wifi_sending():
 						dbm=int((int(signal[0])/2)-100)
 						quality = 2 * (dbm + 100)
 					print (wireless_interface,ip,dbm,quality)
-					send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_AVICON_COMPUTER,
+					send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
 													convertIpToInt(ip),
 													conf.enable_4g,
 													abs(dbm),
 													quality,
-													0,
 													0)
 					# route internet status to flight control
 					ser.write(send_buff)
@@ -590,12 +697,11 @@ def process_4g_receive():
 				# print('4G port1: ' + at_command_info[0],csq_value[0],csq_value[1])
 				
        	
-				send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+				send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
             	                                                0,
             	                                                conf.enable_4g,
 				                                                int(csq_value[0]),
 				                                                int(csq_value[1]),
-				                                                0,
 				                                                0)
 				# ser.write(send_buff)
 				# print(binascii.hexlify(send_buff))

@@ -45,7 +45,6 @@ def rtk_correction_listener():
 	mqtt_client1.tls_set('/home/avilon/cm_nanopi/key/'+broker_address+'.crt')
 	mqtt_client1.on_message = on_message
 	mqtt_client1.connect(broker_address,port,keepalive=20)
-	mqtt_client1.subscribe("Security/system_info/time")
 	mqtt_client1.loop_start()
 	mqtt_client1.server_alive = True
 	mqtt_client1.server_latency = 0 
@@ -55,16 +54,24 @@ def rtk_correction_listener():
 	mqtt_client1.tic = get_utc_time()
 	print('Starting rounting rtk correction -> server')
 
+	rx_buffer = bytearray()
+	num_of_bytes = 0
 	ser_correction = serial.Serial('/dev/ttyS2', 38400)
 	while True:
-	
-		rx_buffer = ser_correction.read()
-		
-		print(binascii.hexlify(rx_buffer))
+		# rx_byte = ser_correction.read()
+		# ser_correction.write(rx_byte)
 
-		ser_correction.write(rx_buffer)
+		for i in range(0, 100):
+			rx_byte = ser_correction.read()
+			rx_buffer += rx_byte
+			num_of_bytes += len(rx_byte)
 
-		mqtt_client1.publish(topic="Security/"+conf.device_name+"/mqtt_server/avilink", payload=rx_buffer, qos=0, retain=False)
+		if num_of_bytes >= 100 - 1:
+			print(binascii.hexlify(rx_buffer))
+			ser_correction.write(rx_buffer)
+			mqtt_client1.publish(topic="Security/"+conf.device_name+"/mqtt_server/correction", payload=rx_buffer, qos=0, retain=False)
+			rx_buffer = bytearray()
+			num_of_bytes = 0
 
 		# internet_lost_handle
 		mqtt_client1.toc = get_utc_time()
@@ -75,7 +82,7 @@ def rtk_correction_listener():
 			mqtt_client1.tic = get_utc_time()
 			if not mqtt_client1.server_alive:
 				print('server_timout or dead or internet lost')
-				os.system('sudo systemctl restart rtk_correction.service')
+				os.system('sudo systemctl restart rtk_base_correction.service')
 			mqtt_client1.server_alive = False
 
 ###################################### mqtt service init #########################################################

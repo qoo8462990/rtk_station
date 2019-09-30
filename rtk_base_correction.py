@@ -61,29 +61,18 @@ def rtk_correction_listener():
 		# rx_byte = ser_correction.read()
 		# ser_correction.write(rx_byte)
 
-		for i in range(0, 100):
+		for i in range(0, 512):
 			rx_byte = ser_correction.read()
 			rx_buffer += rx_byte
 			num_of_bytes += len(rx_byte)
 
-		if num_of_bytes >= 100 - 1:
+		if num_of_bytes >= 512 - 1:
 			print(binascii.hexlify(rx_buffer))
 			ser_correction.write(rx_buffer)
-			mqtt_client1.publish(topic="Security/"+conf.device_name+"/mqtt_server/correction", payload=rx_buffer, qos=0, retain=False)
+			mqtt_client1.publish(topic="rtk/"+conf.device_name+"/mqtt_server/correction", payload=rx_buffer, qos=0, retain=False)
 			rx_buffer = bytearray()
 			num_of_bytes = 0
 
-		# internet_lost_handle
-		mqtt_client1.toc = get_utc_time()
-		if (mqtt_client1.toc - mqtt_client1.tic) > 200000: 
-			# print('mqtt service checking')
-		    # check internet or server every 20s
-		    # because ffmpeg reconnect time = 4s
-			mqtt_client1.tic = get_utc_time()
-			if not mqtt_client1.server_alive:
-				print('server_timout or dead or internet lost')
-				os.system('sudo systemctl restart rtk_base_correction.service')
-			mqtt_client1.server_alive = False
 
 ###################################### mqtt service init #########################################################
 def on_message(client, userdata, message):

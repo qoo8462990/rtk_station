@@ -93,7 +93,7 @@ def listening_from_clients(client):
 	while True:	
 		# landing platform code, no pkt control
 		rx_byte, address = sock.recvfrom(1024)
-		client.publish(topic="Security/"+conf.device_name+"/mqtt_server/avilink", payload=rx_byte, qos=0, retain=False)
+		client.publish(topic="rtk/"+conf.device_name+"/mqtt_server/avilink", payload=rx_byte, qos=0, retain=False)
 		print("From:", address, binascii.hexlify(rx_byte))
 
 		# internet_lost_handle
@@ -114,7 +114,9 @@ def on_message(client, userdata, message):
     if message.topic == 'Security/system_info/time':
         client.server_latency = get_utc_time()-int(message.payload)
         client.server_alive = True
+
 def on_subscribe(client, userdata, mid, granted_qos):
+    os.system('sudo systemctl start rtk_base_correction.service')
     print("subcribe : ", client, userdata, mid, granted_qos)
     
 
@@ -125,7 +127,7 @@ mqtt_client1.on_message = on_message
 mqtt_client1.on_subscribe = on_subscribe
 mqtt_client1.connect(broker_address,port,keepalive=20)
 mqtt_client1.subscribe("Security/system_info/time")
-mqtt_client1.subscribe("Security/mqtt_server/"+conf.device_name+"/avilink")
+mqtt_client1.subscribe("rtk/mqtt_server/"+conf.device_name+"/avilink")
 mqtt_client1.loop_start()
 mqtt_client1.server_alive = True
 mqtt_client1.server_latency = 0 

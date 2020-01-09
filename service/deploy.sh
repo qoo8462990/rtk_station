@@ -18,6 +18,7 @@ echo "depply serial_port..."
 sudo systemctl stop serial_port.service
 sudo cp ./serial_port.service /lib/systemd/system/serial_port.service
 sudo chmod 644 /lib/systemd/system/serial_port.service
+sudo chmod +x /lib/systemd/system/serial_port.service
 sudo systemctl daemon-reload
 sudo systemctl start serial_port.service
 sudo systemctl enable serial_port.service

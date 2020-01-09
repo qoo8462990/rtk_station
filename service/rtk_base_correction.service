@@ -4,8 +4,9 @@ Require=rc-local.service
 After=rc-local.service
 [Service]
 User=avilon
+Group=sudo
 Type=idle
-ExecStart=/bin/bash -c "/usr/bin/python3 /home/avilon/cm_nanopi/rtk_base_correction.py"
+ExecStart=/bin/bash -c "sudo /usr/bin/python3 /home/avilon/cm_nanopi/rtk_base_correction.py"
 Restart=always
 RestartSec=3s
 [Install]

@@ -16,7 +16,17 @@ import math
 import socket
 from multiprocessing import Process
 import numpy as np
+import NPi.GPIO as GPIO
 
+GPIO_PIN_CM = 201
+GPIO.setmode(GPIO.RAW)
+GPIO.setup(GPIO_PIN_CM,GPIO.OUT)
+GPIO.output(GPIO_PIN_CM,False)
+
+GPIO_PIN_NET = 200
+GPIO.setmode(GPIO.RAW)
+GPIO.setup(GPIO_PIN_NET,GPIO.OUT)
+GPIO.output(GPIO_PIN_NET,False)
 
 def get_utc_time():
     return int(datetime.datetime.now(tz=pytz.utc).timestamp() * 10000)
@@ -96,9 +106,12 @@ def listening_from_clients(client):
 		client.publish(topic="rtk/"+conf.device_name+"/mqtt_server/avilink", payload=rx_byte, qos=0, retain=False)
 		print("From:", address, binascii.hexlify(rx_byte))
 
+		GPIO.output(GPIO_PIN_CM,True)
+
 		# internet_lost_handle
 		client.toc = get_utc_time()
 		if (client.toc - client.tic) > 200000: 
+			GPIO.output(GPIO_PIN_CM,False)
 		    # check internet or server every 20s
 		    # because ffmpeg reconnect time = 4s
 			client.tic = get_utc_time()
@@ -116,9 +129,10 @@ def on_message(client, userdata, message):
         client.server_alive = True
 
 def on_subscribe(client, userdata, mid, granted_qos):
-    os.system('sudo systemctl start rtk_base_correction.service')
-    print("subcribe : ", client, userdata, mid, granted_qos)
-    
+	os.system('sudo systemctl start rtk_base_correction.service')
+	print("subcribe : ", client, userdata, mid, granted_qos)
+	GPIO.output(GPIO_PIN_NET,True)
+
 
 mqtt_client1 = mqtt.Client(device_name)
 mqtt_client1.username_pw_set(username=device_name,password=device_name)

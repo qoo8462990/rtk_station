@@ -18,6 +18,13 @@ from multiprocessing import Process
 import numpy as np
 import stat
 import psutil
+import NPi.GPIO as GPIO
+
+GPIO_PIN_TIME = 203
+ 
+GPIO.setmode(GPIO.RAW)
+GPIO.setup(GPIO_PIN_TIME,GPIO.OUT)
+GPIO.output(GPIO_PIN_TIME,False)
 
 def get_utc_time():
     return int(datetime.datetime.now(tz=pytz.utc).timestamp() * 10000)
@@ -140,6 +147,7 @@ class RTK_Status_pkt(object):
 	active = attr.ib(type=int, default=0) 
 	reserved13 = attr.ib(type=int, default=0) 
 
+@attr.s
 class BATT_Status_pkt(object):
 
 	v_batt = attr.ib(type=int, default=0) 
@@ -196,12 +204,12 @@ def decode(b):
 			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_MAG
 			decode.buffer.append(b)
 			decode.idx = decode.idx +1
-		elif b == AVILON_RTK_BYTE:
-			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_RTK
-			decode.buffer.append(b)
-			decode.idx = decode.idx +1
 		elif b == AVILON_BATT_BYTE:
 			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_BATT
+			decode.buffer.append(b)
+			decode.idx = decode.idx +1
+		elif b == AVILON_RTK_BYTE:
+			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_RTK
 			decode.buffer.append(b)
 			decode.idx = decode.idx +1
 		else:
@@ -225,6 +233,15 @@ def decode(b):
 		if decode.idx >= (decode.pkt_len + 4):
 			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_CK
 
+	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_BATT:
+		decode.pkt_len = AVILON_BATT_LEN;
+
+		decode.buffer.append(b)
+		decode.idx = decode.idx +1
+
+		if decode.idx >= (decode.pkt_len + 4):
+			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_CK
+
 	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_RTK:
 		decode.pkt_len = AVILON_RTK_LEN;
 
@@ -234,14 +251,6 @@ def decode(b):
 		if decode.idx >= (decode.pkt_len + 4):
 			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_CK
 
-	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_BATT:
-		decode.pkt_len = AVILON_BATT_LEN;
-
-		decode.buffer.append(b)
-		decode.idx = decode.idx +1
-
-		if decode.idx >= (decode.pkt_len + 4):
-			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_CK
 	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_PAYLOAD:
 		
 		decode.parse_state = AVILON_GPS_PARSE_STATE_IDLE
@@ -283,6 +292,21 @@ def decode(b):
 			
 			return AVILON_MAG_BYTE
 
+		if decode.pkt_len == AVILON_BATT_LEN:
+			# print(binascii.hexlify(decode.buffer[:]))
+			# print("got mag")
+			gps_module_update_flag.avilon_batt = 1
+			gps_module_update_flag.avilon_batt_prec += 1
+
+			batt_status_pkt.v_batt = int.from_bytes(decode.buffer[2:2+2], byteorder='little', signed=True)
+			batt_status_pkt.dummy1 = int.from_bytes(decode.buffer[4:4+2], byteorder='little', signed=True)
+			batt_status_pkt.dummy2 = int.from_bytes(decode.buffer[6:6+2], byteorder='little', signed=True)
+			batt_status_pkt.dummy3 = int.from_bytes(decode.buffer[8:8+2], byteorder='little', signed=True)
+			batt_status_pkt.dummy4 = int.from_bytes(decode.buffer[10:10+2], byteorder='little', signed=True)
+			batt_status_pkt.dummy5 = int.from_bytes(decode.buffer[12:12+2], byteorder='little', signed=True)
+			
+			return AVILON_BATT_BYTE
+
 		if decode.pkt_len == AVILON_RTK_LEN:
 			# print(binascii.hexlify(decode.buffer[:]))
 			# print("got rtk")
@@ -311,20 +335,7 @@ def decode(b):
 
 			return AVILON_RTK_BYTE
 
-		if decode.pkt_len == AVILON_BATT_LEN:
-			# print(binascii.hexlify(decode.buffer[:]))
-			# print("got mag")
-			gps_module_update_flag.avilon_batt = 1
-			gps_module_update_flag.avilon_batt_prec += 1
-
-			batt_status_pkt.v_batt = int.from_bytes(decode.buffer[2:2+2], byteorder='little', signed=True)
-			batt_status_pkt.dummy1 = int.from_bytes(decode.buffer[4:4+2], byteorder='little', signed=True)
-			batt_status_pkt.dummy2 = int.from_bytes(decode.buffer[6:6+2], byteorder='little', signed=True)
-			batt_status_pkt.dummy3 = int.from_bytes(decode.buffer[8:8+2], byteorder='little', signed=True)
-			batt_status_pkt.dummy4 = int.from_bytes(decode.buffer[10:10+2], byteorder='little', signed=True)
-			batt_status_pkt.dummy5 = int.from_bytes(decode.buffer[12:12+2], byteorder='little', signed=True)
-			
-			return AVILON_BATT_BYTE
+		
 		return 0
 
 	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_CK:
@@ -484,7 +495,7 @@ def gps_rtk_listener():
 		# if gps_module_update_flag.precalar >= 30 and gps_module_update_flag.UBXposLLH_0x02 == 1 and gps_module_update_flag.UBXsol_0x06 == 1 and gps_module_update_flag.UBXvelned_0x12 ==1:
 		ret = decode(rx_gps_byte)
 		if ret == AVILON_GPS_BYTE:
-			if gps_module_update_flag.avilon_gps_prec >= 10:
+			if gps_module_update_flag.avilon_gps_prec >= 2:
 				gps_module_update_flag.avilon_gps_prec = 0
 				send_buff, length = avi.pack_landing_platform_gps_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
 										gps_status_pkt.itow,
@@ -499,6 +510,12 @@ def gps_rtk_listener():
 										gps_status_pkt.vAcc,
 										gps_status_pkt.numSV,
 										gps_status_pkt.gpsFix)
+
+				if gps_status_pkt.gpsFix == 5: # time mode
+					GPIO.output(GPIO_PIN_TIME,True)
+				else:
+					GPIO.output(GPIO_PIN_TIME,False)
+
 				if conf.is_unix_udp:
 					client1.sendall(send_buff)
 				else:
@@ -523,9 +540,26 @@ def gps_rtk_listener():
 	
 				print(mag_status_pkt)
 
+		elif ret == AVILON_BATT_BYTE:
+		
+			if gps_module_update_flag.avilon_batt_prec >= 2:
+				gps_module_update_flag.avilon_batt_prec = 0
+
+				send_buff, length = avi.pack_battery_status_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
+										batt_status_pkt.v_batt,
+										batt_status_pkt.dummy1,
+										batt_status_pkt.dummy2,
+										batt_status_pkt.dummy3)
+				if conf.is_unix_udp:
+					client1.sendall(send_buff)
+				else:
+					client1.sendto(send_buff, client1_address)
+				
+				print(batt_status_pkt)
+
 		elif ret == AVILON_RTK_BYTE:
 		
-			if gps_module_update_flag.avilon_rtk_prec >= 10:
+			if gps_module_update_flag.avilon_rtk_prec >= 2:
 				gps_module_update_flag.avilon_rtk_prec = 0
 
 				send_buff, length = avi.pack_rtk_ext_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
@@ -555,23 +589,7 @@ def gps_rtk_listener():
 
 				print(rtk_status_pkt)
 
-		elif ret == AVILON_BATT_BYTE:
 		
-			if gps_module_update_flag.avilon_batt_prec >= 10:
-				gps_module_update_flag.avilon_batt_prec = 0
-
-				send_buff, length = avi.pack_battery_status_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
-										batt_status_pkt.v_batt,
-										batt_status_pkt.dummy1,
-										batt_status_pkt.dummy2,
-										batt_status_pkt.dummy3)
-				if conf.is_unix_udp:
-					client1.sendall(send_buff)
-				else:
-					client1.sendto(send_buff, client1_address)
-				
-				print(batt_status_pkt)
-
 def process_ethernet_sending():
 	tic = 0
 	toc = 0

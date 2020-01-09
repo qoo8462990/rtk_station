@@ -16,6 +16,8 @@ import math
 import socket
 from multiprocessing import Process
 import numpy as np
+import NPi.GPIO as GPIO
+
 
 def get_utc_time():
     return int(datetime.datetime.now(tz=pytz.utc).timestamp() * 10000)
@@ -39,6 +41,12 @@ device_name = conf.device_name
 print(conf.broker_address,conf.port, conf.device_name)
 
 def rtk_correction_listener():
+	GPIO_PIN_RTK = 6
+	 
+	GPIO.setmode(GPIO.RAW)
+	GPIO_PIN_RTK_state = False
+	GPIO.setup(GPIO_PIN_RTK,GPIO.OUT)
+	GPIO.output(GPIO_PIN_RTK,False)
 
 	mqtt_client1 = mqtt.Client(device_name+'_rtk_correction')
 	mqtt_client1.username_pw_set(username=device_name,password=device_name)
@@ -72,6 +80,9 @@ def rtk_correction_listener():
 			mqtt_client1.publish(topic="rtk/"+conf.device_name+"/mqtt_server/correction", payload=rx_buffer, qos=0, retain=False)
 			rx_buffer = bytearray()
 			num_of_bytes = 0
+
+			GPIO_PIN_RTK_state = not GPIO_PIN_RTK_state
+			GPIO.output(GPIO_PIN_RTK,GPIO_PIN_RTK_state)
 
 
 ###################################### mqtt service init #########################################################

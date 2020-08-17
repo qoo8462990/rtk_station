@@ -64,7 +64,7 @@ def rtk_correction_listener():
 
 	rx_buffer = bytearray()
 	num_of_bytes = 0
-	ser_correction = serial.Serial('/dev/ttyS2', 38400)
+	ser_correction = serial.Serial('/dev/ttyS1', 38400)
 	while True:
 		# rx_byte = ser_correction.read()
 		# ser_correction.write(rx_byte)

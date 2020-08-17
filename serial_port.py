@@ -370,7 +370,7 @@ decode.pkt_len = 0
 ###################################### serial port init #############################################################################
 
 # gps serial port
-ser_gps = serial.Serial('/dev/ttyS1', 57600)
+ser_gps = serial.Serial('/dev/ttyS2', 115200)
 
 
 ###################################### check internet provider #############################################################################
@@ -494,7 +494,7 @@ def gps_rtk_listener():
 		# gps_module_update_flag.precalar += decode(rx_byte)
 		# if gps_module_update_flag.precalar >= 30 and gps_module_update_flag.UBXposLLH_0x02 == 1 and gps_module_update_flag.UBXsol_0x06 == 1 and gps_module_update_flag.UBXvelned_0x12 ==1:
 		ret = decode(rx_gps_byte)
-		if ret == AVILON_GPS_BYTE:
+		if ret == 88:
 			if gps_module_update_flag.avilon_gps_prec >= 2:
 				gps_module_update_flag.avilon_gps_prec = 0
 				send_buff, length = avi.pack_landing_platform_gps_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
@@ -557,7 +557,7 @@ def gps_rtk_listener():
 				
 				print(batt_status_pkt)
 
-		elif ret == AVILON_RTK_BYTE:
+		elif ret == 22:
 		
 			if gps_module_update_flag.avilon_rtk_prec >= 2:
 				gps_module_update_flag.avilon_rtk_prec = 0

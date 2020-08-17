@@ -83,12 +83,15 @@ else:
 
 ############################################## AVILON UBX PROTOCOL DECODE###########################################################
 AVILON_GPS_MODULE_BYTE = 0x04
-AVILON_MAG_BYTE =  0xA2
 AVILON_GPS_BYTE =  0xA3
 AVILON_RTK_BYTE =  0xB3
 AVILON_BATT_BYTE = 0xC3
+AVILON_MAG_BYTE =  0xD3
+AVILON_GPS_EXT_BYTE =  0xE3
+
 AVILON_MAG_LEN	= 6
 AVILON_GPS_LEN	= 42
+AVILON_GPS_EXT_LEN = 41
 AVILON_RTK_LEN	= 56
 AVILON_BATT_LEN	= 12
 
@@ -97,9 +100,10 @@ AVILON_GPS_PARSE_STATE_GOT_GPS_MODULE = 1
 AVILON_GPS_PARSE_STATE_GOT_GPS = 2
 AVILON_GPS_PARSE_STATE_GOT_MAG = 3
 AVILON_GPS_PARSE_STATE_GOT_RTK = 4
-AVILON_GPS_PARSE_STATE_GOT_BATT = 5
-AVILON_GPS_PARSE_STATE_GOT_PAYLOAD = 6
-AVILON_GPS_PARSE_STATE_GOT_CK = 7
+AVILON_GPS_PARSE_STATE_GOT_GPS_EXT = 5
+AVILON_GPS_PARSE_STATE_GOT_BATT = 6
+AVILON_GPS_PARSE_STATE_GOT_PAYLOAD = 7
+AVILON_GPS_PARSE_STATE_GOT_CK = 8
 
 @attr.s
 class GPS_Status_pkt(object):
@@ -158,14 +162,39 @@ class BATT_Status_pkt(object):
 	dummy5 = attr.ib(type=int, default=0)
 
 @attr.s
+class GPS_Extension_pkt(object):
+	pDOP = attr.ib(type=int, default=0) 
+	nano= attr.ib(type=int, default=0) 
+	year= attr.ib(type=int, default=0) 
+	month = attr.ib(type=int, default=0) 
+	day = attr.ib(type=int, default=0) 
+	hour = attr.ib(type=int, default=0) 
+	min = attr.ib(type=int, default=0) 
+	sec = attr.ib(type=int, default=0) 
+	reserved1 = attr.ib(type=int, default=0) 
+	reserved2 = attr.ib(type=int, default=0) 
+	reserved3 = attr.ib(type=int, default=0) 
+	reserved4 = attr.ib(type=int, default=0) 
+	reserved5 = attr.ib(type=int, default=0) 
+	reserved6 = attr.ib(type=int, default=0) 
+	reserved7 = attr.ib(type=int, default=0) 
+	reserved8 = attr.ib(type=int, default=0) 
+	reserved9 = attr.ib(type=int, default=0) 
+	reserved10 = attr.ib(type=int, default=0) 
+	reserved11 = attr.ib(type=int, default=0) 
+	version = attr.ib(type=int, default=0) 
+
+@attr.s
 class GPS_update_flag(object):
 
 	avilon_gps	=attr.ib(type=int, default=0) 
+	avilon_gps_ext	=attr.ib(type=int, default=0) 
 	avilon_mag	=attr.ib(type=int, default=0)
 	avilon_rtk	=attr.ib(type=int, default=0) 
 	avilon_batt	=attr.ib(type=int, default=0)
 
 	avilon_gps_prec	=attr.ib(type=int, default=0) 
+	avilon_gps_ext_prec	=attr.ib(type=int, default=0) 
 	avilon_mag_prec	=attr.ib(type=int, default=0)
 	avilon_rtk_prec	=attr.ib(type=int, default=0)
 	avilon_batt_prec =attr.ib(type=int, default=0) 
@@ -183,6 +212,7 @@ mag_status_pkt = MAG_Status_pkt()
 gps_status_pkt = GPS_Status_pkt()
 rtk_status_pkt = RTK_Status_pkt()
 batt_status_pkt = BATT_Status_pkt()
+gps_extension_pkt = GPS_Extension_pkt()
 gps_module_update_flag = GPS_update_flag()
 
 def decode(b):
@@ -210,6 +240,10 @@ def decode(b):
 			decode.idx = decode.idx +1
 		elif b == AVILON_RTK_BYTE:
 			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_RTK
+			decode.buffer.append(b)
+			decode.idx = decode.idx +1
+		elif b == AVILON_GPS_EXT_BYTE:
+			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_GPS_EXT
 			decode.buffer.append(b)
 			decode.idx = decode.idx +1
 		else:
@@ -251,6 +285,15 @@ def decode(b):
 		if decode.idx >= (decode.pkt_len + 4):
 			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_CK
 
+	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_GPS_EXT:
+		decode.pkt_len = AVILON_GPS_EXT_LEN;
+
+		decode.buffer.append(b)
+		decode.idx = decode.idx +1
+
+		if decode.idx >= (decode.pkt_len + 4):
+			decode.parse_state = AVILON_GPS_PARSE_STATE_GOT_CK
+
 	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_PAYLOAD:
 		
 		decode.parse_state = AVILON_GPS_PARSE_STATE_IDLE
@@ -258,7 +301,7 @@ def decode(b):
 
 		if decode.pkt_len == AVILON_GPS_LEN:
 			# print(binascii.hexlify(decode.buffer[:]))
-			# print("got gps")
+			print("got gps")
 			gps_module_update_flag.avilon_gps = 1
 			gps_module_update_flag.avilon_gps_prec += 1
 
@@ -280,7 +323,7 @@ def decode(b):
 
 		if decode.pkt_len == AVILON_MAG_LEN:
 			# print(binascii.hexlify(decode.buffer[:]))
-			# print("got mag")
+			print("got       mag")
 			gps_module_update_flag.avilon_mag = 1
 			gps_module_update_flag.avilon_mag_prec += 1
 
@@ -294,22 +337,22 @@ def decode(b):
 
 		if decode.pkt_len == AVILON_BATT_LEN:
 			# print(binascii.hexlify(decode.buffer[:]))
-			# print("got mag")
+			print("got               batt")
 			gps_module_update_flag.avilon_batt = 1
 			gps_module_update_flag.avilon_batt_prec += 1
 
-			batt_status_pkt.v_batt = int.from_bytes(decode.buffer[2:2+2], byteorder='little', signed=True)
-			batt_status_pkt.dummy1 = int.from_bytes(decode.buffer[4:4+2], byteorder='little', signed=True)
-			batt_status_pkt.dummy2 = int.from_bytes(decode.buffer[6:6+2], byteorder='little', signed=True)
-			batt_status_pkt.dummy3 = int.from_bytes(decode.buffer[8:8+2], byteorder='little', signed=True)
-			batt_status_pkt.dummy4 = int.from_bytes(decode.buffer[10:10+2], byteorder='little', signed=True)
-			batt_status_pkt.dummy5 = int.from_bytes(decode.buffer[12:12+2], byteorder='little', signed=True)
+			batt_status_pkt.v_batt = int.from_bytes(decode.buffer[2:2+2], byteorder='little', signed=False)
+			batt_status_pkt.dummy1 = int.from_bytes(decode.buffer[4:4+2], byteorder='little', signed=False)
+			batt_status_pkt.dummy2 = int.from_bytes(decode.buffer[6:6+2], byteorder='little', signed=False)
+			batt_status_pkt.dummy3 = int.from_bytes(decode.buffer[8:8+2], byteorder='little', signed=False)
+			batt_status_pkt.dummy4 = int.from_bytes(decode.buffer[10:10+2], byteorder='little', signed=False)
+			batt_status_pkt.dummy5 = int.from_bytes(decode.buffer[12:12+2], byteorder='little', signed=False)
 			
 			return AVILON_BATT_BYTE
 
 		if decode.pkt_len == AVILON_RTK_LEN:
 			# print(binascii.hexlify(decode.buffer[:]))
-			# print("got rtk")
+			print("got                      rtk")
 			gps_module_update_flag.avilon_rtk = 1
 			gps_module_update_flag.avilon_rtk_prec += 1
 
@@ -335,7 +378,38 @@ def decode(b):
 
 			return AVILON_RTK_BYTE
 
-		
+	
+
+		if decode.pkt_len == AVILON_GPS_EXT_LEN:
+			# print(binascii.hexlify(decode.buffer[:]))
+			print("got                             gps ext")
+			gps_module_update_flag.avilon_gps_ext= 1
+			gps_module_update_flag.avilon_gps_ext_prec += 1
+
+			gps_extension_pkt.pDOP = int.from_bytes(decode.buffer[2:2+2], byteorder='little', signed=False)
+			gps_extension_pkt.nano = int.from_bytes(decode.buffer[4:4+4], byteorder='little', signed=True)
+			gps_extension_pkt.year = int.from_bytes(decode.buffer[8:8+2], byteorder='little', signed=False)
+			gps_extension_pkt.month = int.from_bytes(decode.buffer[10:10+1], byteorder='little', signed=False)
+			gps_extension_pkt.day = int.from_bytes(decode.buffer[11:11+1], byteorder='little', signed=False)
+			gps_extension_pkt.hour = int.from_bytes(decode.buffer[12:12+1], byteorder='little', signed=False)
+			gps_extension_pkt.min = int.from_bytes(decode.buffer[13:13+1], byteorder='little', signed=False)
+			gps_extension_pkt.sec = int.from_bytes(decode.buffer[14:14+1], byteorder='little', signed=False)
+
+			gps_extension_pkt.reserved1 = int.from_bytes(decode.buffer[15:15+4], byteorder='little', signed=False)
+			gps_extension_pkt.reserved2 = int.from_bytes(decode.buffer[19:19+4], byteorder='little', signed=False)
+			gps_extension_pkt.reserved3 = int.from_bytes(decode.buffer[23:23+4], byteorder='little', signed=False)
+			gps_extension_pkt.reserved4 = int.from_bytes(decode.buffer[27:27+4], byteorder='little', signed=False)
+			gps_extension_pkt.reserved5 = int.from_bytes(decode.buffer[31:31+2], byteorder='little', signed=False)
+			gps_extension_pkt.reserved6 = int.from_bytes(decode.buffer[33:33+2], byteorder='little', signed=False)
+			gps_extension_pkt.reserved7 = int.from_bytes(decode.buffer[35:35+2], byteorder='little', signed=False)
+			gps_extension_pkt.reserved8 = int.from_bytes(decode.buffer[37:37+2], byteorder='little', signed=False)
+			gps_extension_pkt.reserved9 = int.from_bytes(decode.buffer[39:39+1], byteorder='little', signed=False)
+			gps_extension_pkt.reserved10 = int.from_bytes(decode.buffer[40:40+1], byteorder='little', signed=False)
+			gps_extension_pkt.reserved11 = int.from_bytes(decode.buffer[41:41+1], byteorder='little', signed=False)
+			gps_extension_pkt.version = int.from_bytes(decode.buffer[42:42+1], byteorder='little', signed=False)
+
+			return AVILON_GPS_EXT_BYTE	
+
 		return 0
 
 	elif decode.parse_state == AVILON_GPS_PARSE_STATE_GOT_CK:
@@ -494,8 +568,8 @@ def gps_rtk_listener():
 		# gps_module_update_flag.precalar += decode(rx_byte)
 		# if gps_module_update_flag.precalar >= 30 and gps_module_update_flag.UBXposLLH_0x02 == 1 and gps_module_update_flag.UBXsol_0x06 == 1 and gps_module_update_flag.UBXvelned_0x12 ==1:
 		ret = decode(rx_gps_byte)
-		if ret == 88:
-			if gps_module_update_flag.avilon_gps_prec >= 2:
+		if ret == AVILON_GPS_BYTE:
+			if gps_module_update_flag.avilon_gps_prec >= 1:
 				gps_module_update_flag.avilon_gps_prec = 0
 				send_buff, length = avi.pack_landing_platform_gps_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
 										gps_status_pkt.itow,
@@ -521,11 +595,11 @@ def gps_rtk_listener():
 				else:
 					client1.sendto(send_buff, client1_address)
 	
-				print(gps_status_pkt)
+				# print(gps_status_pkt)
 	
 		elif ret == AVILON_MAG_BYTE:
 	
-			if gps_module_update_flag.avilon_mag_prec >= 100:
+			if gps_module_update_flag.avilon_mag_prec >= 1:
 				gps_module_update_flag.avilon_mag_prec = 0
 				send_buff, length = avi.pack_landing_platform_mag_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
 					mag_status_pkt.heading_no_cali,
@@ -538,11 +612,11 @@ def gps_rtk_listener():
 				else:
 					client1.sendto(send_buff, client1_address)
 	
-				print(mag_status_pkt)
+				# print(mag_status_pkt)
 
 		elif ret == AVILON_BATT_BYTE:
 		
-			if gps_module_update_flag.avilon_batt_prec >= 2:
+			if gps_module_update_flag.avilon_batt_prec >= 1:
 				gps_module_update_flag.avilon_batt_prec = 0
 
 				send_buff, length = avi.pack_battery_status_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
@@ -555,11 +629,11 @@ def gps_rtk_listener():
 				else:
 					client1.sendto(send_buff, client1_address)
 				
-				print(batt_status_pkt)
+				# print(batt_status_pkt)
 
-		elif ret == 22:
+		elif ret == AVILON_RTK_BYTE:
 		
-			if gps_module_update_flag.avilon_rtk_prec >= 2:
+			if gps_module_update_flag.avilon_rtk_prec >= 1:
 				gps_module_update_flag.avilon_rtk_prec = 0
 
 				send_buff, length = avi.pack_rtk_ext_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
@@ -587,7 +661,12 @@ def gps_rtk_listener():
 				else:
 					client1.sendto(send_buff, client1_address)
 
-				print(rtk_status_pkt)
+				# print(rtk_status_pkt)
+
+		elif ret == AVILON_GPS_EXT_BYTE:
+			if gps_module_update_flag.avilon_gps_ext_prec >= 1:
+				gps_module_update_flag.avilon_gps_ext_prec = 0
+				# print(gps_extension_pkt)
 
 		
 def process_ethernet_sending():

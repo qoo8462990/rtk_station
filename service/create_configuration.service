@@ -1,0 +1,13 @@
+[Unit]
+Description=create configuration service
+Require=rc.local.service
+After=rc.local.service
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c " cp -r /home/avilon/cm_nanopi/configuration /dev/shm"
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+
+
+

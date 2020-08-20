@@ -17,6 +17,7 @@ import socket
 from multiprocessing import Process
 import numpy as np
 import NPi.GPIO as GPIO
+from numpy import base_repr
 
 GPIO_PIN_CM = 201
 GPIO.setmode(GPIO.RAW)
@@ -42,12 +43,96 @@ while not is_internet_on():
 	pass
 print('pass internet check')
 
+def base36encode(number, alphabet='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'):
+    """Converts an integer to a base36 string."""
+    if not isinstance(number, (int)):
+        raise TypeError('number must be an integer')
+
+    base36 = ''
+    sign = ''
+
+    if number < 0:
+        sign = '-'
+        number = -number
+
+    if 0 <= number < len(alphabet):
+        return sign + alphabet[number]
+
+    while number != 0:
+        number, i = divmod(number, len(alphabet))
+        base36 = alphabet[i] + base36
+
+    return sign + base36
+
+def base36decode(number):
+    return int(number, 36)
+
+def replace_line(file_name, line_num, text):
+    lines = open(file_name, 'r').readlines()
+    lines[line_num] = text
+    out = open(file_name, 'w+')
+    out.writelines(lines)
+    out.close()
 
 conf = configuration.avicon_computer()
+packet = avilink.AviLinkPacket()
+avi = avilink.Monitor()
 
 broker_address = conf.broker_address
 port = conf.port
-device_name = conf.device_name
+
+with serial.Serial('/dev/ttyS2', 115200) as ser:
+
+    start_time = 0
+    got_fc_ver_resp = False
+    while not got_fc_ver_resp :
+        _payload,length = avi.pack_cmd_request_fc_ver_and_id(avilink.AVILINK_COMPONENT_ID_APP, 1 )
+        # print(_payload)
+        ser.write(_payload)
+
+        if (time.time() - start_time ) > 1:
+            start_time = time.time()
+            ser.write(_payload)
+            print(time.time(),"resending...")
+
+        bs = ser.read(ser.in_waiting)
+        for b in bs:
+            if avi.decode(packet, b) == True:
+                # print("got it",packet)
+                if packet.op == avilink.AVILINK_OPERATION_RESPONSE:
+                    
+                    if packet.id == avilink.AVILINK_CMD_REQUEST_FC_VER_AND_ID:
+                        print("got fc version")
+                        firmware_ver = []
+                        core_id = []
+                        display_id = []
+                        ack,firmware_ver,boot_ver,core_id,display_id= avi.decode_resp_request_fc_ver_and_id(packet) 
+                        print("ack:", ack)
+                        print("firmware_ver:",firmware_ver )
+                        print("boot ver:",boot_ver)
+                        print("core_id:", binascii.hexlify(core_id) )
+                        print("display_id:",binascii.hexlify(display_id) )
+                        
+                        firmware_ver_str  = firmware_ver.decode('utf-8')
+                        boot_ver_str  = boot_ver.decode('utf-8')
+
+                        print("firmware_ver:",firmware_ver_str )
+                        print("boot ver:",boot_ver_str)
+                        
+                        display_id_int  = int.from_bytes( display_id, byteorder='little', signed=False )
+                        core_id_int  = int.from_bytes( core_id, byteorder='little', signed=False )
+                        print("order is LSB")
+                        print("core id(hex):", hex(core_id_int),"len:",len(core_id))
+                        print("core id(base10):", core_id_int)
+                        print("core id(base36):", base36encode(core_id_int))
+                        print("core id(base36 numpy)", base_repr(core_id_int, 36))
+                        print("display id(hex):", hex(display_id_int),"len:",len(display_id))
+                        print("display id(base10):", display_id_int)
+                        print("display id(base36):", base36encode(display_id_int))
+                        print("display id(numpy base36):", base_repr(display_id_int, 36))
+
+                        got_fc_ver_resp = True
+
 
 ###################################### enable serial port service #############################################################################
 
@@ -103,7 +188,7 @@ def listening_from_clients(client):
 	while True:	
 		# landing platform code, no pkt control
 		rx_byte, address = sock.recvfrom(1024)
-		client.publish(topic="rtk/"+conf.device_name+"/mqtt_server/avilink", payload=rx_byte, qos=0, retain=False)
+		client.publish(topic="rtk/"+mqtt_username+"/mqtt_server/avilink", payload=rx_byte, qos=0, retain=False)
 		print("From:", address, binascii.hexlify(rx_byte))
 
 		GPIO.output(GPIO_PIN_CM,True)
@@ -120,6 +205,17 @@ def listening_from_clients(client):
 				os.system('sudo systemctl restart mqtt_service.service && sudo systemctl restart serial_port.service')
 			client.server_alive = False
 
+os.system('sudo chmod u+x /dev/shm/configuration/configuration')
+# base10 core id
+replace_line('/dev/shm/configuration/configuration', 27, str(core_id_int)+"\n")
+# base36 core id
+replace_line('/dev/shm/configuration/configuration', 28, base36encode(core_id_int)+"\n")
+# base10 display id
+replace_line('/dev/shm/configuration/configuration', 29, str(display_id_int)+"\n")
+# base36 display id
+replace_line('/dev/shm/configuration/configuration', 30, base36encode(display_id_int)+"\n")
+replace_line('/dev/shm/configuration/configuration', 31, firmware_ver_str+"\n")
+replace_line('/dev/shm/configuration/configuration', 32, boot_ver_str+"\n")
 
 ###################################### mqtt service init #########################################################
 def on_message(client, userdata, message):
@@ -134,14 +230,18 @@ def on_subscribe(client, userdata, mid, granted_qos):
 	GPIO.output(GPIO_PIN_NET,True)
 
 
-mqtt_client1 = mqtt.Client(device_name)
-mqtt_client1.username_pw_set(username=device_name,password=device_name)
+mqtt_username = 'rtk_base'+base36encode(display_id_int)
+replace_line('/dev/shm/configuration/configuration', 0, mqtt_username+"\n")
+
+# start mqtt service
+mqtt_client1 = mqtt.Client(mqtt_username)
+mqtt_client1.username_pw_set(username=mqtt_username,password=base36encode(core_id_int))
 mqtt_client1.tls_set('/home/avilon/cm_nanopi/key/'+broker_address+'.crt')
 mqtt_client1.on_message = on_message
 mqtt_client1.on_subscribe = on_subscribe
 mqtt_client1.connect(broker_address,port,keepalive=20)
-mqtt_client1.subscribe("Security/system_info/time")
-mqtt_client1.subscribe("rtk/mqtt_server/"+conf.device_name+"/avilink")
+mqtt_client1.subscribe("Security/system_info/time/#")
+mqtt_client1.subscribe("rtk/mqtt_server/"+mqtt_username+"/avilink/#")
 mqtt_client1.loop_start()
 mqtt_client1.server_alive = True
 mqtt_client1.server_latency = 0 

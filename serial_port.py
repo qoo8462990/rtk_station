@@ -571,7 +571,7 @@ def gps_rtk_listener():
 		if ret == AVILON_GPS_BYTE:
 			if gps_module_update_flag.avilon_gps_prec >= 1:
 				gps_module_update_flag.avilon_gps_prec = 0
-				send_buff, length = avi.pack_landing_platform_gps_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
+				send_buff, length = avi.pack_gps_raw_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
 										gps_status_pkt.itow,
 										gps_status_pkt.lon,
 										gps_status_pkt.lat,
@@ -601,7 +601,7 @@ def gps_rtk_listener():
 	
 			if gps_module_update_flag.avilon_mag_prec >= 1:
 				gps_module_update_flag.avilon_mag_prec = 0
-				send_buff, length = avi.pack_landing_platform_mag_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
+				send_buff, length = avi.pack_mag_raw_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
 					mag_status_pkt.heading_no_cali,
 					mag_status_pkt.x,
 					mag_status_pkt.y,

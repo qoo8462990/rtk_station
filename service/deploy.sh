@@ -6,13 +6,13 @@ sudo systemctl daemon-reload
 sudo systemctl start 4g_online.service
 sudo systemctl enable 4g_online.service
 
-echo "depply 4g_ppp_replace..."
-sudo systemctl stop 4g_ppp_replace.service
-sudo cp ./4g_ppp_replace.service /lib/systemd/system/4g_ppp_replace.service
-sudo chmod 644 /lib/systemd/system/4g_ppp_replace.service
+echo "depply create_configuration..."
+sudo systemctl stop create_configuration.service
+sudo cp ./create_configuration.service /lib/systemd/system/create_configuration.service
+sudo chmod 644 /lib/systemd/system/create_configuration.service
 sudo systemctl daemon-reload
-sudo systemctl start 4g_ppp_replace.service
-sudo systemctl enable 4g_ppp_replace.service
+sudo systemctl start create_configuration.service
+sudo systemctl enable create_configuration.service
 
 echo "depply serial_port..."
 sudo systemctl stop serial_port.service

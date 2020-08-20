@@ -35,10 +35,15 @@ print('pass internet check')
 
 conf = configuration.avicon_computer()
 
-broker_address = conf.broker_address
+f=open('/dev/shm/configuration/configuration')
+lines=f.readlines()
+device_name = lines[0].split('\n')
+broker_address = lines[1].split('\n')
+device_password = lines[28].split('\n')
 port = conf.port
-device_name = conf.device_name
-print(conf.broker_address,conf.port, conf.device_name)
+print(broker_address[0],port, device_name[0], device_password[0])
+
+
 
 def rtk_correction_listener():
 	GPIO_PIN_RTK = 6
@@ -48,11 +53,11 @@ def rtk_correction_listener():
 	GPIO.setup(GPIO_PIN_RTK,GPIO.OUT)
 	GPIO.output(GPIO_PIN_RTK,False)
 
-	mqtt_client1 = mqtt.Client(device_name+'_rtk_correction')
-	mqtt_client1.username_pw_set(username=device_name,password=device_name)
-	mqtt_client1.tls_set('/home/avilon/cm_nanopi/key/'+broker_address+'.crt')
+	mqtt_client1 = mqtt.Client(device_name[0]+'_rtk_correction')
+	mqtt_client1.username_pw_set(username=device_name[0],password=device_password[0])
+	mqtt_client1.tls_set('/home/avilon/cm_nanopi/key/'+broker_address[0]+'.crt')
 	mqtt_client1.on_message = on_message
-	mqtt_client1.connect(broker_address,port,keepalive=20)
+	mqtt_client1.connect(broker_address[0],port,keepalive=20)
 	mqtt_client1.loop_start()
 	mqtt_client1.server_alive = True
 	mqtt_client1.server_latency = 0 
@@ -77,7 +82,7 @@ def rtk_correction_listener():
 		if num_of_bytes >= 512 - 1:
 			print(binascii.hexlify(rx_buffer))
 			ser_correction.write(rx_buffer)
-			mqtt_client1.publish(topic="rtk/"+conf.device_name+"/mqtt_server/correction", payload=rx_buffer, qos=0, retain=False)
+			mqtt_client1.publish(topic="rtk/"+device_name[0]+"/mqtt_server/correction", payload=rx_buffer, qos=0, retain=False)
 			rx_buffer = bytearray()
 			num_of_bytes = 0
 

@@ -53,12 +53,15 @@ def rtk_correction_listener():
 	GPIO.setup(GPIO_PIN_RTK,GPIO.OUT)
 	GPIO.output(GPIO_PIN_RTK,False)
 
-	mqtt_client1 = mqtt.Client(device_name[0]+'_rtk_correction')
+	client = device_name[0]+'_rtk_correction'
+	mqtt_client1 = mqtt.Client(client)
 	mqtt_client1.username_pw_set(username=device_name[0],password=device_password[0])
 	mqtt_client1.tls_set('/home/avilon/cm_nanopi/key/'+broker_address[0]+'.crt')
 	mqtt_client1.on_message = on_message
 	mqtt_client1.connect(broker_address[0],port,keepalive=20)
+	mqtt_client1.subscribe("Security/system_info/time/#")
 	mqtt_client1.loop_start()
+
 	mqtt_client1.server_alive = True
 	mqtt_client1.server_latency = 0 
 	mqtt_client1.tic = 0
@@ -80,7 +83,8 @@ def rtk_correction_listener():
 			num_of_bytes += len(rx_byte)
 
 		if num_of_bytes >= 512 - 1:
-			print(binascii.hexlify(rx_buffer))
+			# print(binascii.hexlify(rx_buffer))
+			print("Route RTCM to Server")
 			ser_correction.write(rx_buffer)
 			mqtt_client1.publish(topic="rtk/"+device_name[0]+"/mqtt_server/correction", payload=rx_buffer, qos=0, retain=False)
 			rx_buffer = bytearray()
@@ -88,6 +92,16 @@ def rtk_correction_listener():
 
 			GPIO_PIN_RTK_state = not GPIO_PIN_RTK_state
 			GPIO.output(GPIO_PIN_RTK,GPIO_PIN_RTK_state)
+		
+		# internet_lost_handle
+		mqtt_client1.toc = get_utc_time()
+		if (mqtt_client1.toc - mqtt_client1.tic) > 100000: 
+			mqtt_client1.tic = get_utc_time()
+			print('service check')
+			if not mqtt_client1.server_alive:
+				print('server_timout or dead or internet lost')
+				os.system('sudo systemctl restart rtk_base_correction.service')
+			mqtt_client1.server_alive = False
 
 
 ###################################### mqtt service init #########################################################

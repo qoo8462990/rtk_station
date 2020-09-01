@@ -31,6 +31,10 @@ def get_utc_time():
 
 def convertIpToInt(ip):
     return sum([int(ipField) << 8*index for index, ipField in enumerate(reversed(ip.split('.')))])
+                      
+def measure_temp():
+    temp = os.popen('cat /sys/class/thermal/thermal_zone0/temp').readline()
+    return temp
 
 conf = configuration.avicon_computer()
 avi = avilink.Monitor() 
@@ -678,11 +682,13 @@ def process_ethernet_sending():
 		toc = get_utc_time()
 		if (toc - tic) > 10000: 
 
+			print("temperature: ", int(measure_temp())/1000.0)
+			temperature = int(measure_temp())/1000.0
 			send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
                                                             0,
                                                             conf.enable_4g,
 			                                                0,
-			                                                0,
+                                                			int(temperature),
 			                                                0)
 			# ser.write(send_buff)
 			# print(binascii.hexlify(send_buff))
@@ -729,12 +735,15 @@ def process_wifi_sending():
 						signal = strDbm.split('/')
 						dbm=int((int(signal[0])/2)-100)
 						quality = 2 * (dbm + 100)
+						
 					print (wireless_interface,ip,dbm,quality)
+					print("temperature: ", int(measure_temp())/1000.0)
+					temperature = int(measure_temp())/1000.0
 					send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
 													convertIpToInt(ip),
 													conf.enable_4g,
 													abs(dbm),
-													quality,
+                                                	int(temperature),
 													0)
 					# route internet status to flight control
 					ser.write(send_buff)
@@ -793,12 +802,13 @@ def process_4g_receive():
 				csq_value = at_command_info[1].split(",")
 				# print('4G port1: ' + at_command_info[0],csq_value[0],csq_value[1])
 				
-       	
+				print("temperature: ", int(measure_temp())/1000.0)
+				temperature = int(measure_temp())/1000.0
 				send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
             	                                                0,
             	                                                conf.enable_4g,
 				                                                int(csq_value[0]),
-				                                                int(csq_value[1]),
+                                                				int(temperature),
 				                                                0)
 				# ser.write(send_buff)
 				# print(binascii.hexlify(send_buff))

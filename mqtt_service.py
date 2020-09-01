@@ -81,16 +81,20 @@ avi = avilink.Monitor()
 broker_address = conf.broker_address
 port = conf.port
 
+os.system('sudo systemctl restart rtk_base_correction.service')
+os.system('sudo systemctl stop serial_port.service')
+time.sleep(5)
+
 with serial.Serial('/dev/ttyS2', 115200) as ser:
 
     start_time = 0
     got_fc_ver_resp = False
+    _payload,length = avi.pack_cmd_request_fc_ver_and_id(avilink.AVILINK_COMPONENT_ID_APP, 1 )
+    # print(_payload)
+    ser.write(_payload)
     while not got_fc_ver_resp :
-        _payload,length = avi.pack_cmd_request_fc_ver_and_id(avilink.AVILINK_COMPONENT_ID_APP, 1 )
-        # print(_payload)
-        ser.write(_payload)
 
-        if (time.time() - start_time ) > 1:
+        if (time.time() - start_time ) > 2:
             start_time = time.time()
             ser.write(_payload)
             print(time.time(),"resending...")
@@ -131,13 +135,14 @@ with serial.Serial('/dev/ttyS2', 115200) as ser:
                         print("display id(base36):", base36encode(display_id_int))
                         print("display id(numpy base36):", base_repr(display_id_int, 36))
 
+                        ser.close()
                         got_fc_ver_resp = True
 
 
 ###################################### enable serial port service #############################################################################
 
 # start serial port service
-# os.system('sudo systemctl restart serial_port.service')
+os.system('sudo systemctl restart serial_port.service')
 
 ###################################### create internal udp tcp client #############################################################################
 
@@ -195,7 +200,7 @@ def listening_from_clients(client):
 
 		# internet_lost_handle
 		client.toc = get_utc_time()
-		if (client.toc - client.tic) > 200000: 
+		if (client.toc - client.tic) > 100000: 
 			GPIO.output(GPIO_PIN_CM,False)
 		    # check internet or server every 20s
 		    # because ffmpeg reconnect time = 4s
@@ -239,7 +244,13 @@ mqtt_client1.username_pw_set(username=mqtt_username,password=base36encode(core_i
 mqtt_client1.tls_set('/home/avilon/cm_nanopi/key/'+broker_address+'.crt')
 mqtt_client1.on_message = on_message
 mqtt_client1.on_subscribe = on_subscribe
-mqtt_client1.connect(broker_address,port,keepalive=20)
+try:
+    mqtt_client1.connect(broker_address,port,keepalive=20)
+except:
+    time.sleep(10)
+    print('connection failed')
+    os.system('sudo systemctl restart mqtt_service.service')
+
 mqtt_client1.subscribe("Security/system_info/time/#")
 mqtt_client1.subscribe("rtk/mqtt_server/"+mqtt_username+"/avilink/#")
 mqtt_client1.loop_start()

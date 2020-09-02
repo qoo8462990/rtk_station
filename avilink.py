@@ -458,7 +458,7 @@ class Monitor:
 								internet_type,
 								rssi,
 								channel_bit_err_rate,
-								internet_device_voltage):
+								internet_device_temperature):
 
 		self.pack_internet_info_cnt+=1
 		if self.pack_internet_info_cnt >255:
@@ -469,7 +469,7 @@ class Monitor:
 								internet_type,
 								rssi,
 								channel_bit_err_rate,
-								internet_device_voltage))
+								internet_device_temperature))
 
 
 		final_packet, length = self.finalize_packet(AVILINK_OPERATION_BROADCAST,

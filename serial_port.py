@@ -21,6 +21,8 @@ import psutil
 import NPi.GPIO as GPIO
 
 GPIO_PIN_TIME = 203
+
+verbosePKT = 0
  
 GPIO.setmode(GPIO.RAW)
 GPIO.setup(GPIO_PIN_TIME,GPIO.OUT)
@@ -305,7 +307,8 @@ def decode(b):
 
 		if decode.pkt_len == AVILON_GPS_LEN:
 			# print(binascii.hexlify(decode.buffer[:]))
-			print("got gps")
+			if verbosePKT:
+				print("got gps")
 			gps_module_update_flag.avilon_gps = 1
 			gps_module_update_flag.avilon_gps_prec += 1
 
@@ -327,7 +330,8 @@ def decode(b):
 
 		if decode.pkt_len == AVILON_MAG_LEN:
 			# print(binascii.hexlify(decode.buffer[:]))
-			print("got       mag")
+			if verbosePKT:
+				print("got       mag")
 			gps_module_update_flag.avilon_mag = 1
 			gps_module_update_flag.avilon_mag_prec += 1
 
@@ -341,7 +345,8 @@ def decode(b):
 
 		if decode.pkt_len == AVILON_BATT_LEN:
 			# print(binascii.hexlify(decode.buffer[:]))
-			print("got               batt")
+			if verbosePKT:
+				print("got               batt")
 			gps_module_update_flag.avilon_batt = 1
 			gps_module_update_flag.avilon_batt_prec += 1
 
@@ -356,7 +361,8 @@ def decode(b):
 
 		if decode.pkt_len == AVILON_RTK_LEN:
 			# print(binascii.hexlify(decode.buffer[:]))
-			print("got                      rtk")
+			if verbosePKT:
+				print("got                      rtk")
 			gps_module_update_flag.avilon_rtk = 1
 			gps_module_update_flag.avilon_rtk_prec += 1
 
@@ -386,7 +392,8 @@ def decode(b):
 
 		if decode.pkt_len == AVILON_GPS_EXT_LEN:
 			# print(binascii.hexlify(decode.buffer[:]))
-			print("got                             gps ext")
+			if verbosePKT:
+				print("got                             gps ext")
 			gps_module_update_flag.avilon_gps_ext= 1
 			gps_module_update_flag.avilon_gps_ext_prec += 1
 
@@ -683,15 +690,15 @@ def process_ethernet_sending():
 		if (toc - tic) > 10000: 
 
 			print("temperature: ", int(measure_temp())/1000.0)
-			temperature = int(measure_temp())/1000.0
+			temperature = int(measure_temp())/10.0
 			send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
                                                             0,
                                                             conf.enable_4g,
 			                                                0,
-                                                			int(temperature),
-			                                                0)
-			# ser.write(send_buff)
-			# print(binascii.hexlify(send_buff))
+			                                                0,
+                                                			int(temperature))
+			ser_gps.write(send_buff)
+			print(binascii.hexlify(send_buff))
 			if conf.is_unix_udp:
 				client1.sendall(send_buff)
 			else:
@@ -736,17 +743,17 @@ def process_wifi_sending():
 						dbm=int((int(signal[0])/2)-100)
 						quality = 2 * (dbm + 100)
 						
-					print (wireless_interface,ip,dbm,quality)
+					# print (wireless_interface,ip,dbm,quality)
 					print("temperature: ", int(measure_temp())/1000.0)
-					temperature = int(measure_temp())/1000.0
+					temperature = int(measure_temp())/10.0
 					send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
 													convertIpToInt(ip),
 													conf.enable_4g,
 													abs(dbm),
-                                                	int(temperature),
-													0)
+			                                        0,
+                                                	int(temperature))
 					# route internet status to flight control
-					ser.write(send_buff)
+					ser_gps.write(send_buff)
 			
 					# if conf.is_unix_udp:
 					#     client1.sendall(send_buff)
@@ -803,15 +810,15 @@ def process_4g_receive():
 				# print('4G port1: ' + at_command_info[0],csq_value[0],csq_value[1])
 				
 				print("temperature: ", int(measure_temp())/1000.0)
-				temperature = int(measure_temp())/1000.0
+				temperature = int(measure_temp())/10.0
 				send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
             	                                                0,
             	                                                conf.enable_4g,
 				                                                int(csq_value[0]),
-                                                				int(temperature),
-				                                                0)
-				# ser.write(send_buff)
-				# print(binascii.hexlify(send_buff))
+				                                                int(csq_value[1]),
+                                                				int(temperature))
+				ser_gps.write(send_buff)
+				print(binascii.hexlify(send_buff))
 				if conf.is_unix_udp:
 					client1.sendall(send_buff)
 				else:

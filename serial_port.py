@@ -145,17 +145,19 @@ class RTK_Status_pkt(object):
 	dur = attr.ib(type=int, default=0) 
 	obs = attr.ib(type=int, default=0) 
 	meanAcc = attr.ib(type=int, default=0) 
-	reserved4 = attr.ib(type=int, default=0) 
-	reserved5 = attr.ib(type=int, default=0) 
-	reserved6 = attr.ib(type=int, default=0) 
-	reserved7 = attr.ib(type=int, default=0) 
-	reserved8 = attr.ib(type=int, default=0) 
-	reserved9 = attr.ib(type=int, default=0) 
-	reserved10 = attr.ib(type=int, default=0) 
+	speed = attr.ib(type=int, default=0) 
+	meanECEFX = attr.ib(type=int, default=0) 
+	meanECEFY = attr.ib(type=int, default=0) 
+	meanECEFZ = attr.ib(type=int, default=0) 
+	meanXHP = attr.ib(type=int, default=0) 
+	meanYHP = attr.ib(type=int, default=0) 
+	meanZHP = attr.ib(type=int, default=0) 
+	reserved10 = attr.ib(type=int, default=0)
 	flags = attr.ib(type=int, default=0) 
 	valid = attr.ib(type=int, default=0) 
 	active = attr.ib(type=int, default=0) 
 	reserved13 = attr.ib(type=int, default=0) 
+
 
 @attr.s
 class BATT_Status_pkt(object):
@@ -177,18 +179,17 @@ class GPS_Extension_pkt(object):
 	hour = attr.ib(type=int, default=0) 
 	min = attr.ib(type=int, default=0) 
 	sec = attr.ib(type=int, default=0) 
-	reserved1 = attr.ib(type=int, default=0) 
-	reserved2 = attr.ib(type=int, default=0) 
-	reserved3 = attr.ib(type=int, default=0) 
-	reserved4 = attr.ib(type=int, default=0) 
-	reserved5 = attr.ib(type=int, default=0) 
-	reserved6 = attr.ib(type=int, default=0) 
-	reserved7 = attr.ib(type=int, default=0) 
-	reserved8 = attr.ib(type=int, default=0) 
-	reserved9 = attr.ib(type=int, default=0) 
-	reserved10 = attr.ib(type=int, default=0) 
-	reserved11 = attr.ib(type=int, default=0) 
+	ecefX = attr.ib(type=int, default=0) 
+	ecefY = attr.ib(type=int, default=0) 
+	ecefZ = attr.ib(type=int, default=0) 
+	height = attr.ib(type=int, default=0) 
+	hAcc = attr.ib(type=int, default=0) 
+	vAcc = attr.ib(type=int, default=0) 
+	ecefXHp = attr.ib(type=int, default=0) 
+	ecefXHp = attr.ib(type=int, default=0) 
+	ecefZHp = attr.ib(type=int, default=0) 
 	version = attr.ib(type=int, default=0) 
+
 
 @attr.s
 class GPS_update_flag(object):
@@ -367,24 +368,25 @@ def decode(b):
 			gps_module_update_flag.avilon_rtk_prec += 1
 
 			rtk_status_pkt.itow = int.from_bytes(decode.buffer[2:2+4], byteorder='little', signed=True)
-			rtk_status_pkt.gSpeed = int.from_bytes(decode.buffer[6:6+4], byteorder='little', signed=True)
+			rtk_status_pkt.gSpeed = int.from_bytes(decode.buffer[6:6+4], byteorder='little', signed=False)
 			rtk_status_pkt.headMot = int.from_bytes(decode.buffer[10:10+4], byteorder='little', signed=True)
-			rtk_status_pkt.sAcc = int.from_bytes(decode.buffer[14:14+4], byteorder='little', signed=True)
-			rtk_status_pkt.headAcc = int.from_bytes(decode.buffer[18:18+4], byteorder='little', signed=True)
-			rtk_status_pkt.dur = int.from_bytes(decode.buffer[22:22+4], byteorder='little', signed=True)
-			rtk_status_pkt.obs = int.from_bytes(decode.buffer[26:26+4], byteorder='little', signed=True)
-			rtk_status_pkt.meanAcc = int.from_bytes(decode.buffer[30:30+4], byteorder='little', signed=True)
-			rtk_status_pkt.reserved4 = int.from_bytes(decode.buffer[34:34+4], byteorder='little', signed=True)
-			rtk_status_pkt.reserved5 = int.from_bytes(decode.buffer[38:38+4], byteorder='little', signed=True)
-			rtk_status_pkt.reserved6 = int.from_bytes(decode.buffer[42:42+4], byteorder='little', signed=True)
-			rtk_status_pkt.reserved7 = int.from_bytes(decode.buffer[46:46+2], byteorder='little', signed=True)
-			rtk_status_pkt.reserved8 = int.from_bytes(decode.buffer[48:48+2], byteorder='little', signed=True)
-			rtk_status_pkt.reserved9 = int.from_bytes(decode.buffer[50:50+2], byteorder='little', signed=True)
-			rtk_status_pkt.reserved10 = int.from_bytes(decode.buffer[52:52+2], byteorder='little', signed=True)
-			rtk_status_pkt.flags = int.from_bytes(decode.buffer[54:54+1], byteorder='little', signed=True)
-			rtk_status_pkt.valid = int.from_bytes(decode.buffer[55:55+1], byteorder='little', signed=True)
-			rtk_status_pkt.active = int.from_bytes(decode.buffer[56:56+1], byteorder='little', signed=True)
-			rtk_status_pkt.reserved13 = int.from_bytes(decode.buffer[57:57+1], byteorder='little', signed=True)
+			rtk_status_pkt.sAcc = int.from_bytes(decode.buffer[14:14+4], byteorder='little', signed=False)
+			rtk_status_pkt.headAcc = int.from_bytes(decode.buffer[18:18+4], byteorder='little', signed=False)
+			rtk_status_pkt.dur = int.from_bytes(decode.buffer[22:22+4], byteorder='little', signed=False)
+			rtk_status_pkt.obs = int.from_bytes(decode.buffer[26:26+4], byteorder='little', signed=False)
+			rtk_status_pkt.meanAcc = int.from_bytes(decode.buffer[30:30+4], byteorder='little', signed=False)
+			rtk_status_pkt.speed = int.from_bytes(decode.buffer[34:34+4], byteorder='little', signed=True)
+			rtk_status_pkt.meanECEFX = int.from_bytes(decode.buffer[38:38+4], byteorder='little', signed=True)
+			rtk_status_pkt.meanECEFY = int.from_bytes(decode.buffer[42:42+4], byteorder='little', signed=True)
+			rtk_status_pkt.meanECEFZ = int.from_bytes(decode.buffer[46:46+4], byteorder='little', signed=True)
+			rtk_status_pkt.meanXHP = int.from_bytes(decode.buffer[50:50+1], byteorder='little', signed=True)
+			rtk_status_pkt.meanYHP = int.from_bytes(decode.buffer[51:51+1], byteorder='little', signed=True)
+			rtk_status_pkt.meanZHP = int.from_bytes(decode.buffer[52:52+1], byteorder='little', signed=True)
+			rtk_status_pkt.reserved10 = int.from_bytes(decode.buffer[53:53+1], byteorder='little', signed=False)
+			rtk_status_pkt.flags = int.from_bytes(decode.buffer[54:54+1], byteorder='little', signed=False)
+			rtk_status_pkt.valid = int.from_bytes(decode.buffer[55:55+1], byteorder='little', signed=False)
+			rtk_status_pkt.active = int.from_bytes(decode.buffer[56:56+1], byteorder='little', signed=False)
+			rtk_status_pkt.reserved13 = int.from_bytes(decode.buffer[57:57+1], byteorder='little', signed=False)
 
 			return AVILON_RTK_BYTE
 
@@ -406,17 +408,15 @@ def decode(b):
 			gps_extension_pkt.min = int.from_bytes(decode.buffer[13:13+1], byteorder='little', signed=False)
 			gps_extension_pkt.sec = int.from_bytes(decode.buffer[14:14+1], byteorder='little', signed=False)
 
-			gps_extension_pkt.reserved1 = int.from_bytes(decode.buffer[15:15+4], byteorder='little', signed=False)
-			gps_extension_pkt.reserved2 = int.from_bytes(decode.buffer[19:19+4], byteorder='little', signed=False)
-			gps_extension_pkt.reserved3 = int.from_bytes(decode.buffer[23:23+4], byteorder='little', signed=False)
-			gps_extension_pkt.reserved4 = int.from_bytes(decode.buffer[27:27+4], byteorder='little', signed=False)
-			gps_extension_pkt.reserved5 = int.from_bytes(decode.buffer[31:31+2], byteorder='little', signed=False)
-			gps_extension_pkt.reserved6 = int.from_bytes(decode.buffer[33:33+2], byteorder='little', signed=False)
-			gps_extension_pkt.reserved7 = int.from_bytes(decode.buffer[35:35+2], byteorder='little', signed=False)
-			gps_extension_pkt.reserved8 = int.from_bytes(decode.buffer[37:37+2], byteorder='little', signed=False)
-			gps_extension_pkt.reserved9 = int.from_bytes(decode.buffer[39:39+1], byteorder='little', signed=False)
-			gps_extension_pkt.reserved10 = int.from_bytes(decode.buffer[40:40+1], byteorder='little', signed=False)
-			gps_extension_pkt.reserved11 = int.from_bytes(decode.buffer[41:41+1], byteorder='little', signed=False)
+			gps_extension_pkt.ecefX = int.from_bytes(decode.buffer[15:15+4], byteorder='little', signed=True)
+			gps_extension_pkt.ecefY = int.from_bytes(decode.buffer[19:19+4], byteorder='little', signed=True)
+			gps_extension_pkt.ecefZ = int.from_bytes(decode.buffer[23:23+4], byteorder='little', signed=True)
+			gps_extension_pkt.height = int.from_bytes(decode.buffer[27:27+4], byteorder='little', signed=True)
+			gps_extension_pkt.hAcc = int.from_bytes(decode.buffer[31:31+4], byteorder='little', signed=False)
+			gps_extension_pkt.vAcc = int.from_bytes(decode.buffer[35:35+4], byteorder='little', signed=False)
+			gps_extension_pkt.ecefXHp = int.from_bytes(decode.buffer[39:39+1], byteorder='little', signed=True)
+			gps_extension_pkt.ecefYHp = int.from_bytes(decode.buffer[40:40+1], byteorder='little', signed=True)
+			gps_extension_pkt.ecefZHp = int.from_bytes(decode.buffer[41:41+1], byteorder='little', signed=True)
 			gps_extension_pkt.version = int.from_bytes(decode.buffer[42:42+1], byteorder='little', signed=False)
 
 			return AVILON_GPS_EXT_BYTE	
@@ -656,12 +656,13 @@ def gps_rtk_listener():
 															  rtk_status_pkt.dur,
 															  rtk_status_pkt.obs,
 															  rtk_status_pkt.meanAcc,
-															  rtk_status_pkt.reserved4,
-															  rtk_status_pkt.reserved5,
-															  rtk_status_pkt.reserved6,
-															  rtk_status_pkt.reserved7,
-															  rtk_status_pkt.reserved8,
-															  rtk_status_pkt.reserved9,
+															  rtk_status_pkt.speed,
+															  rtk_status_pkt.meanECEFX,
+															  rtk_status_pkt.meanECEFY,
+															  rtk_status_pkt.meanECEFZ,
+															  rtk_status_pkt.meanXHP,
+															  rtk_status_pkt.meanYHP,
+															  rtk_status_pkt.meanZHP,
 															  rtk_status_pkt.reserved10,
 															  rtk_status_pkt.flags,
 															  rtk_status_pkt.valid,

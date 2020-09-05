@@ -4,13 +4,11 @@ import serial
 import binascii
 import crcmod
 import uuid
-import avilink
 import attr
 import urllib.request
 import sys
 import pytz
 import datetime
-import configuration
 import os
 import math
 import socket
@@ -33,14 +31,12 @@ while not is_internet_on():
 	pass
 print('pass internet check')
 
-conf = configuration.avicon_computer()
-
 f=open('/dev/shm/configuration/configuration')
 lines=f.readlines()
 device_name = lines[0].split('\n')
 broker_address = lines[1].split('\n')
 device_password = lines[28].split('\n')
-port = conf.port
+port = 8883
 print(broker_address[0],port, device_name[0], device_password[0])
 
 

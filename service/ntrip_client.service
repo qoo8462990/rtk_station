@@ -1,0 +1,12 @@
+[Unit]
+Description=ntrip client service
+Require=rc.local.service 
+After=rc.local.service
+[Service]
+User=avilon
+Type=idle
+ExecStart=/bin/bash -c "/usr/bin/python /home/avilon/cm_nanopi/rtk_correction/ntrip_client.py"
+Restart=always
+RestartSec=3s
+[Install]
+WantedBy=multi-user.target

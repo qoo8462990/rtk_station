@@ -20,13 +20,98 @@ import stat
 import psutil
 import NPi.GPIO as GPIO
 
+verbosePKT = 0
+
+conf = configuration.avicon_computer()
+avi = avilink.Monitor() 
+packet = avilink.AviLinkPacket()
+
 GPIO_PIN_TIME = 203
 
-verbosePKT = 0
- 
 GPIO.setmode(GPIO.RAW)
 GPIO.setup(GPIO_PIN_TIME,GPIO.OUT)
 GPIO.output(GPIO_PIN_TIME,False)
+
+def rtk_correction_base_setting(rtk_base_info):
+	print(rtk_base_info)
+
+	os.system('sudo chmod u+x /dev/shm/configuration/configuration')
+
+	# apply avilon rtk station
+	if rtk_base_info[0] != 'NA': # avilon rtk base name
+		replace_line('/dev/shm/configuration/configuration', 2, rtk_base_info[0]+"\n")
+		# os.system('sudo systemctl stop ntrip_client.service')
+		# os.system('sudo systemctl start rtk_rover_correction.service')
+		# return
+	else:
+		# os.system('sudo systemctl stop rtk_rover_correction.service')
+		pass
+
+	# apply ntrip
+	if rtk_base_info[1] != 'NA': # ntrip username
+		replace_line('/dev/shm/configuration/configuration', 3, rtk_base_info[1]+"\n")
+	else:
+		# os.system('sudo systemctl stop rtk_rover_correction.service')
+		pass
+
+	if rtk_base_info[2] != 'NA': # ntrip username
+		replace_line('/dev/shm/configuration/configuration', 4, rtk_base_info[2]+"\n")
+	else:
+		# os.system('sudo systemctl stop rtk_rover_correction.service')
+		pass
+
+	if rtk_base_info[3] != 'NA': # ntrip username
+		replace_line('/dev/shm/configuration/configuration', 5, rtk_base_info[3]+"\n")
+	else:
+		# os.system('sudo systemctl stop rtk_rover_correction.service')
+		pass
+
+	if rtk_base_info[4] != 'NA': # ntrip username
+		replace_line('/dev/shm/configuration/configuration', 6, rtk_base_info[4]+"\n")
+	else:
+		# os.system('sudo systemctl stop rtk_rover_correction.service')
+		pass
+
+	if rtk_base_info[5] != 'NA': # ntrip username
+		replace_line('/dev/shm/configuration/configuration', 7, rtk_base_info[5]+"\n")
+	else:
+		# os.system('sudo systemctl stop rtk_rover_correction.service')
+		pass
+
+	if rtk_base_info[6] != 'NA': # ntrip username
+		replace_line('/dev/shm/configuration/configuration', 8, rtk_base_info[6]+"\n")
+	else:
+		# os.system('sudo systemctl stop rtk_rover_correction.service')
+		pass
+
+	if rtk_base_info[7] != 'NA': # ntrip username
+		replace_line('/dev/shm/configuration/configuration', 9, rtk_base_info[7]+"\n")
+	else:
+		# os.system('sudo systemctl stop rtk_rover_correction.service')
+		pass
+
+	if int(rtk_base_info[8]) == 0:
+		# enable ntrip only
+		print(' disable all ')
+		os.system('sudo systemctl stop rtk_base_correction.service')
+		os.system('sudo systemctl stop ntrip_client.service')
+	elif int(rtk_base_info[8]) == 1:
+		print(' svin ')
+		os.system('sudo systemctl stop ntrip_client.service')
+		os.system('sudo systemctl start rtk_base_correction.service')
+	elif int(rtk_base_info[8]) == 2:
+		print(' fix point ')
+		os.system('sudo systemctl stop ntrip_client.service')
+		os.system('sudo systemctl start rtk_base_correction.service')
+	elif int(rtk_base_info[8]) == 3:
+		print(' ntrip converge ')
+		os.system('sudo systemctl stop rtk_base_correction.service')
+		os.system('sudo systemctl start ntrip_client.service')
+	elif int(rtk_base_info[8]) == 4:
+		print(' ntrip only ')
+		os.system('sudo systemctl stop rtk_base_correction.service')
+		os.system('sudo systemctl start ntrip_client.service')
+
 
 def get_utc_time():
     return int(datetime.datetime.now(tz=pytz.utc).timestamp() * 10000)
@@ -37,10 +122,13 @@ def convertIpToInt(ip):
 def measure_temp():
     temp = os.popen('cat /sys/class/thermal/thermal_zone0/temp').readline()
     return temp
+def replace_line(file_name, line_num, text):
+    lines = open(file_name, 'r').readlines()
+    lines[line_num] = text
+    out = open(file_name, 'w+')
+    out.writelines(lines)
+    out.close()
 
-conf = configuration.avicon_computer()
-avi = avilink.Monitor() 
-packet = avilink.AviLinkPacket()
 
 ###################################### create internal udp tcp client #############################################################################
 
@@ -459,6 +547,113 @@ ser_gps = serial.Serial('/dev/ttyS2', 115200)
 
 
 ###################################### check internet provider #############################################################################
+
+def read_4g_setting(ser_try_4G_port1):
+
+	IMEI_TRY_TIME = 10
+	CIMI_TRY_TIME = 5
+
+	rx_buffer = bytearray()
+
+	# set echo mode
+	ser_try_4G_port1.flush()
+	ser_try_4G_port1.write(bytes(b'ATE0\r'))
+	while True:
+		time.sleep(0.2)
+		rx_buffer = ser_try_4G_port1.readline()
+		at_command = str(rx_buffer, encoding = "utf-8")
+		break
+
+	ser_try_4G_port1.flush()
+	ser_try_4G_port1.readline()
+	
+	# request IMEI
+	try_times = 0
+	ser_try_4G_port1.write(bytes(b'AT+CGSN\r'))
+	while True:
+		time.sleep(0.2)
+		rx_buffer = ser_try_4G_port1.readline()
+		at_command = str(rx_buffer, encoding = "utf-8")
+		print(try_times,at_command)
+
+		at_command_info = at_command.split( )
+		if try_times > IMEI_TRY_TIME:
+			print("ME ERROR")
+			ser_try_4G_port1.write(bytes(b'AT+QPOWD\r'))
+			if conf.enable_4g:
+				if conf.enable_4g_reconnect:
+					os.system('sudo reboot')
+				else:
+					os.system('sudo systemctl restart mqtt_avicon.service')
+					os.system('sudo systemctl stop serial_port.service')
+					os.system('sudo chmod u+x /dev/shm/configuration/configuration')
+					replace_line('/dev/shm/configuration/configuration', 34, "\n")
+			break
+
+		if len(at_command_info) == 1:
+			if at_command_info[0] != 'OK':
+				try:
+					IMEI = int(at_command_info[0])
+					print("IMEI:",IMEI)
+					os.system('sudo chmod u+x /dev/shm/configuration/configuration')
+					replace_line('/dev/shm/configuration/configuration', 34, str(IMEI)+"\n")
+					break;
+				except ValueError:
+					pass
+			else:
+				ser_try_4G_port1.flush()
+				try_times = try_times+1
+		else:
+			ser_try_4G_port1.flush()
+			try_times = try_times+1
+		pass
+
+	try_times = 0
+	ser_try_4G_port1.flush()
+	
+	# request CIMI
+	ser_try_4G_port1.write(bytes(b'AT+CIMI\r'))
+	while True:
+		time.sleep(0.2)
+		rx_buffer = ser_try_4G_port1.readline()
+		at_command = str(rx_buffer, encoding = "utf-8")
+
+		print(try_times,at_command)
+		at_command_info = at_command.split( )
+		if try_times > CIMI_TRY_TIME:
+			print("SIM ERROR")
+			ser_try_4G_port1.write(bytes(b'AT+QPOWD\r'))
+			if conf.enable_4g_reconnect:
+				if conf.enable_4g:
+					os.system('sudo reboot')
+			else:
+				os.system('sudo systemctl restart mqtt_avicon.service')
+				os.system('sudo systemctl stop serial_port.service')
+				os.system('sudo chmod u+x /dev/shm/configuration/configuration')
+				replace_line('/dev/shm/configuration/configuration', 33, "\n")
+			break
+
+		if len(at_command_info) == 1:
+			if at_command_info[0] != 'OK':
+					try:
+						CIMI = int(at_command_info[0])
+						print("CIMI:",CIMI)
+						os.system('sudo chmod u+x /dev/shm/configuration/configuration')
+						replace_line('/dev/shm/configuration/configuration', 33, str(CIMI)+"\n")
+						break;
+					except ValueError:
+						pass
+			else:
+					ser_try_4G_port1.flush()
+					try_times = try_times+1
+		else:
+			ser_try_4G_port1.flush()
+			try_times = try_times+1
+		pass
+
+
+
+
 def check_4g_available_sequence():
 	ttydevice_name = []
 	for i in range(10):
@@ -501,10 +696,33 @@ def check_4g_available_sequence():
 		if len(at_command_info) == 2: # cpin len
 			if at_command_info[0] == '+CPIN:' and at_command_info[1] == 'READY':
 				print('sim card is ready')
-				ser_4g_at_cmd_port.close()
+				read_4g_setting(ser_4g_at_cmd_port)
 				return True
 
 def check_ethernet_available_sequence():
+
+
+	ttydevice_name = []
+	for i in range(10):
+		check_usb_name = '/dev/ttyUSB'+str(i)
+		is_usb_alive = os.path.exists(check_usb_name)
+		if is_usb_alive == True: 
+			ttydevice_name.append(check_usb_name)
+	
+	
+	# usb can only install 4g dongle ############################
+	if len(ttydevice_name) == 4:
+		print(ttydevice_name)
+	
+		_4g_at_cmd_port = ttydevice_name[2]
+		ser_4g_at_cmd_port = serial.Serial(
+						port=_4g_at_cmd_port,
+						baudrate=115200,
+						parity=serial.PARITY_NONE,
+						stopbits=serial.STOPBITS_ONE,
+						bytesize=serial.EIGHTBITS,
+						timeout=1)
+	read_4g_setting(ser_4g_at_cmd_port)
 	try:
 		ip_ethernet = os.popen('ip addr show eth0').read().split("inet")[1].split("/")[0]
 		print(ip_ethernet)
@@ -576,7 +794,19 @@ def gps_rtk_listener():
 	
 		rx_gps_byte = int.from_bytes(ser_gps.read(), byteorder='little', signed=False)
 
-		# gps_module_update_flag.precalar += decode(rx_byte)
+		# print(rx_gps_byte)
+		# for b in rx_gps_byte:
+		if avi.decode(packet,rx_gps_byte) == True:
+			# print("print payload:", packet.payload)
+			if packet.op == avilink.AVILINK_OPERATION_COMMAND:
+				if packet.id == avilink.AVILINK_SET_RTK_CORRECTION_BASE_ID:
+					rtk_base_info = packet.payload.decode("utf-8") .split(",")
+					rtk_correction_base_setting(rtk_base_info)
+					# send_buff, length = avi.pack_set_rtk_correction_base_pkt(avilink.AVILINK_COMPONENT_ID_AVICON_COMPUTER,1)
+					# client.rx_buffer += send_buff
+					# client.num_of_bytes += length
+
+				# gps_module_update_flag.precalar += decode(rx_byte)
 		# if gps_module_update_flag.precalar >= 30 and gps_module_update_flag.UBXposLLH_0x02 == 1 and gps_module_update_flag.UBXsol_0x06 == 1 and gps_module_update_flag.UBXvelned_0x12 ==1:
 		ret = decode(rx_gps_byte)
 		if ret == AVILON_GPS_BYTE:
@@ -685,12 +915,21 @@ def process_ethernet_sending():
 	tic = 0
 	toc = 0
 
+	f=open('/dev/shm/configuration/configuration')
+	lines=f.readlines()
+	core_id_36 = lines[28].split('\n')
+	display_id_36 = lines[30].split('\n')
+	firmware_ver_str = lines[31].split('\n')
+	boot_ver_str = lines[32].split('\n')
+	CIMI = lines[33].split('\n')
+	IMEI = lines[34].split('\n')
+
 	while True:
 		# internet_lost_handle
 		toc = get_utc_time()
 		if (toc - tic) > 10000: 
 
-			print("temperature: ", int(measure_temp())/1000.0)
+			# print("temperature: ", int(measure_temp())/1000.0)
 			temperature = int(measure_temp())/10.0
 			send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
                                                             0,
@@ -699,7 +938,20 @@ def process_ethernet_sending():
 			                                                0,
                                                 			int(temperature))
 			ser_gps.write(send_buff)
-			print(binascii.hexlify(send_buff))
+
+			send_buff, length = avi.pack_computer_module_status_pkt(avilink.AVILINK_COMPONENT_ID_AVICON_COMPUTER,
+								conf.version,
+								conf.device_name,
+								IMEI[0],
+								CIMI[0],
+								str(temperature),
+								firmware_ver_str[0],
+								boot_ver_str[0],
+								core_id_36[0],
+								display_id_36[0])
+			ser_gps.write(send_buff)
+			# print(binascii.hexlify(send_buff))
+			# print(CIMI,IMEI)
 			if conf.is_unix_udp:
 				client1.sendall(send_buff)
 			else:
@@ -745,7 +997,7 @@ def process_wifi_sending():
 						quality = 2 * (dbm + 100)
 						
 					# print (wireless_interface,ip,dbm,quality)
-					print("temperature: ", int(measure_temp())/1000.0)
+					# print("temperature: ", int(measure_temp())/1000.0)
 					temperature = int(measure_temp())/10.0
 					send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
 													convertIpToInt(ip),
@@ -755,7 +1007,7 @@ def process_wifi_sending():
                                                 	int(temperature))
 					# route internet status to flight control
 					ser_gps.write(send_buff)
-			
+
 					# if conf.is_unix_udp:
 					#     client1.sendall(send_buff)
 					# else:
@@ -793,8 +1045,17 @@ def process_4g_send_at():
 			tic = get_utc_time()
 
 
-
 def process_4g_receive():
+
+
+	f=open('/dev/shm/configuration/configuration')
+	lines=f.readlines()
+	core_id_36 = lines[28].split('\n')
+	display_id_36 = lines[30].split('\n')
+	firmware_ver_str = lines[31].split('\n')
+	boot_ver_str = lines[32].split('\n')
+	CIMI = lines[33].split('\n')
+	IMEI = lines[34].split('\n')
 
 	rx_buffer = bytearray()
 	while True: 
@@ -813,13 +1074,27 @@ def process_4g_receive():
 				print("temperature: ", int(measure_temp())/1000.0)
 				temperature = int(measure_temp())/10.0
 				send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
-            	                                                0,
-            	                                                conf.enable_4g,
-				                                                int(csq_value[0]),
-				                                                int(csq_value[1]),
-                                                				int(temperature))
+															0,
+															conf.enable_4g,
+															int(csq_value[0]),
+															int(csq_value[1]),
+															int(temperature))
 				ser_gps.write(send_buff)
-				print(binascii.hexlify(send_buff))
+
+
+				send_buff, length = avi.pack_computer_module_status_pkt(avilink.AVILINK_COMPONENT_ID_AVICON_COMPUTER,
+							conf.version,
+							conf.device_name,
+							IMEI[0],
+							CIMI[0],
+							temperature/100.0,
+							firmware_ver_str[0],
+							boot_ver_str[0],
+							core_id_36[0],
+							display_id_36[0])
+				ser_gps.write(send_buff)
+
+				# print(binascii.hexlify(send_buff))
 				if conf.is_unix_udp:
 					client1.sendall(send_buff)
 				else:
@@ -837,10 +1112,6 @@ def process_4g_receive():
 				# 	os.system('sudo systemctl restart deploy.service')
 				# ser_4g_at_cmd_port.close()
 		rx_buffer = bytearray()
-
-
-
-
 
 
 

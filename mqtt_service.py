@@ -81,7 +81,7 @@ avi = avilink.Monitor()
 broker_address = conf.broker_address
 port = conf.port
 
-os.system('sudo systemctl restart rtk_base_correction.service')
+# os.system('sudo systemctl restart rtk_base_correction.service')
 os.system('sudo systemctl stop serial_port.service')
 time.sleep(5)
 
@@ -230,7 +230,7 @@ def on_message(client, userdata, message):
         client.server_alive = True
 
 def on_subscribe(client, userdata, mid, granted_qos):
-	os.system('sudo systemctl start rtk_base_correction.service')
+	# os.system('sudo systemctl start rtk_base_correction.service')
 	print("subcribe : ", client, userdata, mid, granted_qos)
 	GPIO.output(GPIO_PIN_NET,True)
 

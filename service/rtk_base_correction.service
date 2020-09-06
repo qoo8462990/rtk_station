@@ -1,7 +1,7 @@
 [Unit]
 Description=rtk base correction service
-Require=rc-local.service
-After=rc-local.service
+Require=rc.local.service 
+After=rc.local.service
 [Service]
 User=avilon
 Group=sudo

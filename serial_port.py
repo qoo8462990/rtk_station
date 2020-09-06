@@ -20,7 +20,7 @@ import stat
 import psutil
 import NPi.GPIO as GPIO
 
-verbosePKT = 0
+verbosePKT = 1
 
 conf = configuration.avicon_computer()
 avi = avilink.Monitor() 
@@ -91,7 +91,6 @@ def rtk_correction_base_setting(rtk_base_info):
 		pass
 
 	if int(rtk_base_info[8]) == 0:
-		# enable ntrip only
 		print(' disable all ')
 		os.system('sudo systemctl stop rtk_base_correction.service')
 		os.system('sudo systemctl stop ntrip_client.service')
@@ -610,7 +609,8 @@ def read_4g_setting(ser_try_4G_port1):
 
 	try_times = 0
 	ser_try_4G_port1.flush()
-	
+
+	# ser_try_4G_port1.write(bytes(b'AT+QCCID\r'))
 	# request CIMI
 	ser_try_4G_port1.write(bytes(b'AT+CIMI\r'))
 	while True:
@@ -938,6 +938,10 @@ def process_ethernet_sending():
 			                                                0,
                                                 			int(temperature))
 			ser_gps.write(send_buff)
+			if conf.is_unix_udp:
+				client1.sendall(send_buff)
+			else:
+				client1.sendto(send_buff, client1_address)
 
 			send_buff, length = avi.pack_computer_module_status_pkt(avilink.AVILINK_COMPONENT_ID_AVICON_COMPUTER,
 								conf.version,
@@ -1080,6 +1084,10 @@ def process_4g_receive():
 															int(csq_value[1]),
 															int(temperature))
 				ser_gps.write(send_buff)
+				if conf.is_unix_udp:
+					client1.sendall(send_buff)
+				else:
+					client1.sendto(send_buff, client1_address)
 
 
 				send_buff, length = avi.pack_computer_module_status_pkt(avilink.AVILINK_COMPONENT_ID_AVICON_COMPUTER,

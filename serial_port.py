@@ -20,7 +20,7 @@ import stat
 import psutil
 import NPi.GPIO as GPIO
 
-verbosePKT = 1
+verbosePKT = 0
 
 conf = configuration.avicon_computer()
 avi = avilink.Monitor() 
@@ -924,6 +924,13 @@ def process_ethernet_sending():
 	CIMI = lines[33].split('\n')
 	IMEI = lines[34].split('\n')
 
+	try:
+		ip_ethernet = os.popen('ip addr show eth0').read().split("inet")[1].split("/")[0]
+		ip = convertIpToInt(ip_ethernet)
+		print(ip_ethernet,ip)
+	except Exception as e:
+		ip = 0
+
 	while True:
 		# internet_lost_handle
 		toc = get_utc_time()
@@ -932,7 +939,7 @@ def process_ethernet_sending():
 			# print("temperature: ", int(measure_temp())/1000.0)
 			temperature = int(measure_temp())/10.0
 			send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
-                                                            0,
+                                                            ip,
                                                             conf.enable_4g,
 			                                                0,
 			                                                0,
@@ -952,14 +959,16 @@ def process_ethernet_sending():
 								firmware_ver_str[0],
 								boot_ver_str[0],
 								core_id_36[0],
-								display_id_36[0])
-			ser_gps.write(send_buff)
+								display_id_36[0])		
 			# print(binascii.hexlify(send_buff))
 			# print(CIMI,IMEI)
-			if conf.is_unix_udp:
-				client1.sendall(send_buff)
-			else:
-				client1.sendto(send_buff, client1_address)
+			if length < 256:
+				ser_gps.write(send_buff)
+	
+				if conf.is_unix_udp:
+					client1.sendall(send_buff)
+				else:
+					client1.sendto(send_buff, client1_address)
 			
 			tic = get_utc_time()
 
@@ -1100,13 +1109,15 @@ def process_4g_receive():
 							boot_ver_str[0],
 							core_id_36[0],
 							display_id_36[0])
-				ser_gps.write(send_buff)
-
 				# print(binascii.hexlify(send_buff))
-				if conf.is_unix_udp:
-					client1.sendall(send_buff)
-				else:
-					client1.sendto(send_buff, client1_address)
+				# print(CIMI,IMEI)
+				if length < 256:
+					ser_gps.write(send_buff)
+				
+					if conf.is_unix_udp:
+						client1.sendall(send_buff)
+					else:
+						client1.sendto(send_buff, client1_address)
 				# mqtt_client1.publish(topic="Security/"+conf.device_name+"/mqtt_server/avilink", payload=send_buff, qos=2, retain=False)         
 		
 		if len(at_command_info) == 3: # CM ERROR MSG 

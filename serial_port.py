@@ -243,7 +243,7 @@ class RTK_Status_pkt(object):
 	flags = attr.ib(type=int, default=0) 
 	valid = attr.ib(type=int, default=0) 
 	active = attr.ib(type=int, default=0) 
-	reserved13 = attr.ib(type=int, default=0) 
+	survey_type = attr.ib(type=int, default=0) 
 
 
 @attr.s
@@ -473,7 +473,7 @@ def decode(b):
 			rtk_status_pkt.flags = int.from_bytes(decode.buffer[54:54+1], byteorder='little', signed=False)
 			rtk_status_pkt.valid = int.from_bytes(decode.buffer[55:55+1], byteorder='little', signed=False)
 			rtk_status_pkt.active = int.from_bytes(decode.buffer[56:56+1], byteorder='little', signed=False)
-			rtk_status_pkt.reserved13 = int.from_bytes(decode.buffer[57:57+1], byteorder='little', signed=False)
+			rtk_status_pkt.survey_type = int.from_bytes(decode.buffer[57:57+1], byteorder='little', signed=False)
 
 			return AVILON_RTK_BYTE
 
@@ -897,7 +897,7 @@ def gps_rtk_listener():
 															  rtk_status_pkt.flags,
 															  rtk_status_pkt.valid,
 															  rtk_status_pkt.active,
-															  rtk_status_pkt.reserved13)
+															  rtk_status_pkt.survey_type)
 				if conf.is_unix_udp:
 					client1.sendall(send_buff)
 				else:

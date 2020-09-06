@@ -420,7 +420,7 @@ class Monitor:
 								flags ,
 								valid ,
 								active ,
-								reserved13):
+								survey_type):
 
 
 		self.pack_rtk_ext_info_cnt+=1
@@ -447,7 +447,7 @@ class Monitor:
 								flags ,
 								valid ,
 								active ,
-								reserved13))
+								survey_type))
 
 		final_packet, length = self.finalize_packet(AVILINK_OPERATION_BROADCAST,
 							len(payload), 

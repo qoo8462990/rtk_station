@@ -39,8 +39,8 @@ def is_internet_on():
 	except:
 		return False
 
-while not is_internet_on():
-	pass
+# while not is_internet_on():
+# 	pass
 print('pass internet check')
 
 def base36encode(number, alphabet='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'):

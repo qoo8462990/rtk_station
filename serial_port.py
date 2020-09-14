@@ -755,16 +755,16 @@ def check_wifi_available_sequence():
 if check_ethernet_available_sequence() == True:
 	print('using ethernet')
 	conf.enable_4g = 2
-	os.system('sudo systemctl stop 4g_online.service')
+	# os.system('sudo systemctl stop 4g_online.service')
 elif check_wifi_available_sequence() == True:
 	print('using wifi')
 	conf.enable_4g = 0
-	os.system('sudo systemctl stop 4g_online.service')
+	# os.system('sudo systemctl stop 4g_online.service')
 elif check_4g_available_sequence() == True:
 	print('using 4g')
 	conf.enable_4g = 1
-	os.system('sudo systemctl restart 4g_online.service')
-	os.system('sudo systemctl restart 4g_ppp_replace.service')
+	# os.system('sudo systemctl restart 4g_online.service')
+	# os.system('sudo systemctl restart 4g_ppp_replace.service')
 
 	ttydevice_name = []
 	for i in range(10):

@@ -549,7 +549,7 @@ ser_gps = serial.Serial('/dev/ttyS2', 115200)
 
 def read_4g_setting(ser_try_4G_port1):
 
-	IMEI_TRY_TIME = 10
+	IMEI_TRY_TIME = 20
 	CIMI_TRY_TIME = 5
 
 	rx_buffer = bytearray()
@@ -568,12 +568,13 @@ def read_4g_setting(ser_try_4G_port1):
 	
 	# request IMEI
 	try_times = 0
+	print("gogogogo")
 	ser_try_4G_port1.write(bytes(b'AT+CGSN\r'))
 	while True:
 		time.sleep(0.2)
 		rx_buffer = ser_try_4G_port1.readline()
 		at_command = str(rx_buffer, encoding = "utf-8")
-		print(try_times,at_command)
+		print("lala", try_times,at_command)
 
 		at_command_info = at_command.split( )
 		if try_times > IMEI_TRY_TIME:
@@ -653,6 +654,46 @@ def read_4g_setting(ser_try_4G_port1):
 
 
 
+def check_rdnis_available_sequence():
+
+	is_usb_alive = os.path.exists('/dev/ttyACM0')
+
+	if is_usb_alive == True: 
+
+		ser_4g_at_cmd_port = serial.Serial(
+						port='/dev/ttyACM0',
+						baudrate=115200,
+						parity=serial.PARITY_NONE,
+						stopbits=serial.STOPBITS_ONE,
+						bytesize=serial.EIGHTBITS,
+						timeout=1)
+	
+		ser_4g_at_cmd_port.write(bytes(b'AT+CPIN?\r'))
+
+	# check 4g is avaliable sequence
+		rx_buffer = bytearray()
+		while True: 
+			ser_4g_at_cmd_port.write(bytes(b'AT+CPIN?\r'))
+			rx_buffer = ser_4g_at_cmd_port.readline()
+			at_command = str(rx_buffer, encoding = "utf-8")
+			at_command_info = at_command.split( )
+		
+			if len(at_command_info) == 3: # CM ERROR MSG 
+				if at_command_info[0] == '+CME' and at_command_info[1] == 'ERROR:':
+					print('sim card error')
+					# restart 4g device
+					# ser_4g_at_cmd_port.write(bytes(b'AT+QPOWD\r'))
+					ser_4g_at_cmd_port.close()
+					return False
+		
+			if len(at_command_info) == 2: # cpin len
+				if at_command_info[0] == '+CPIN:' and at_command_info[1] == 'READY':
+					print('sim card is ready')
+					read_4g_setting(ser_4g_at_cmd_port)
+					return True
+		# return True
+	else:
+		return False
 
 def check_4g_available_sequence():
 	ttydevice_name = []
@@ -661,11 +702,10 @@ def check_4g_available_sequence():
 		is_usb_alive = os.path.exists(check_usb_name)
 		if is_usb_alive == True: 
 			ttydevice_name.append(check_usb_name)
-	
-	
+
 	# usb can only install 4g dongle ############################
 	if len(ttydevice_name) == 4:
-		print(ttydevice_name)
+		print("EC25: ", ttydevice_name)
 	
 		_4g_at_cmd_port = ttydevice_name[2]
 		ser_4g_at_cmd_port = serial.Serial(
@@ -677,6 +717,10 @@ def check_4g_available_sequence():
 						timeout=1)
 	
 		ser_4g_at_cmd_port.write(bytes(b'AT+CPIN?\r'))
+	else:
+		print("EC25: 4G EC not detected")
+		return False
+
 	# check 4g is avaliable sequence
 	rx_buffer = bytearray()
 	while True: 
@@ -752,11 +796,12 @@ def check_wifi_available_sequence():
 
 
 ###################################### check internet provider #############################################################################
-if check_ethernet_available_sequence() == True:
-	print('using ethernet')
-	conf.enable_4g = 2
-	# os.system('sudo systemctl stop 4g_online.service')
-elif check_wifi_available_sequence() == True:
+# if check_ethernet_available_sequence() == True:
+# 	print('using ethernet')
+# 	conf.enable_4g = 2
+# 	# os.system('sudo systemctl stop 4g_online.service')
+# el
+if check_wifi_available_sequence() == True:
 	print('using wifi')
 	conf.enable_4g = 0
 	# os.system('sudo systemctl stop 4g_online.service')
@@ -780,6 +825,19 @@ elif check_4g_available_sequence() == True:
 					stopbits=serial.STOPBITS_ONE,
 					bytesize=serial.EIGHTBITS,
 					timeout=1)
+
+elif check_rdnis_available_sequence() == True:
+	print('using RDNIS')
+	conf.enable_4g = 3
+
+	ser_4g_at_cmd_port = serial.Serial(
+					port='/dev/ttyACM0',
+					baudrate=115200,
+					parity=serial.PARITY_NONE,
+					stopbits=serial.STOPBITS_ONE,
+					bytesize=serial.EIGHTBITS,
+					timeout=1)
+
 else:
 	print('no internet avaliable')
 	os.system('sudo systemctl restart serial_port.service')
@@ -1149,3 +1207,7 @@ if __name__ == '__main__':
 	elif conf.enable_4g == 2:
 		print('connecting using ethernet')
 		p5 = Process(target=process_ethernet_sending).start()
+	elif conf.enable_4g == 3:
+		print('connecting using lte')
+		p3 = Process(target=process_4g_send_at).start()
+		p4 = Process(target=process_4g_receive).start()

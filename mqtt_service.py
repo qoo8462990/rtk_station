@@ -194,13 +194,13 @@ def listening_from_clients(client):
 		# landing platform code, no pkt control
 		rx_byte, address = sock.recvfrom(1024)
 		client.publish(topic="rtk/"+mqtt_username+"/mqtt_server/avilink", payload=rx_byte, qos=0, retain=False)
-		print("From:", address, binascii.hexlify(rx_byte))
+		# print("From:", address, binascii.hexlify(rx_byte))
 
 		GPIO.output(GPIO_PIN_CM,True)
 
 		# internet_lost_handle
 		client.toc = get_utc_time()
-		if (client.toc - client.tic) > 100000: 
+		if (client.toc - client.tic) > 200000: 
 			GPIO.output(GPIO_PIN_CM,False)
 		    # check internet or server every 20s
 		    # because ffmpeg reconnect time = 4s

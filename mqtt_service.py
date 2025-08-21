@@ -241,13 +241,14 @@ replace_line('/dev/shm/configuration/configuration', 0, mqtt_username+"\n")
 # start mqtt service
 mqtt_client1 = mqtt.Client(mqtt_username)
 mqtt_client1.username_pw_set(username=mqtt_username,password=base36encode(core_id_int))
-mqtt_client1.tls_set('/home/avilon/cm_nanopi/key/'+broker_address+'.crt')
+# mqtt_client1.tls_set('/home/avilon/cm_nanopi/key/'+broker_address+'.crt')
+mqtt_client1.tls_set("/usr/lib/ssl/certs/ca-certificates.crt")
 mqtt_client1.on_message = on_message
 mqtt_client1.on_subscribe = on_subscribe
 try:
-    mqtt_client1.connect(broker_address,port,keepalive=20)
+    mqtt_client1.connect(broker_address,port,keepalive=60)
 except:
-    time.sleep(10)
+    time.sleep(1)
     print('connection failed')
     os.system('sudo systemctl restart mqtt_service.service')
 

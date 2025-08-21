@@ -70,6 +70,9 @@ AVILINK_GPS_RAW_PKT_LEN =  40
 AVILINK_RTK_EXT_INFO_PKT_ID = 45
 AVILINK_COMPUTER_MODULE_STATUS_PKT_ID = 50
 
+AVILINK_LANDING_PLATFORM_GPS_PKT_ID = 25
+AVILINK_LANDING_PLATFORM_MAG_PKT_ID = 30
+
 @attr.s
 class AviLinkPacket(object):
 	crc32 = attr.ib(type=int, default =0)
@@ -379,6 +382,91 @@ class Monitor:
 							payload)
 		return final_packet, length
 
+	pack_gps_raw_cnt = 0
+	def pack_landing_platform_gps_pkt(self,
+								comonpent_id,
+								itow,
+								lon,
+								lat,
+								hMSL,
+								hAcc,
+								velN,
+								velE,
+								velD,
+								pAcc,
+								vAcc,
+								numSV,
+								gpsFix):
+
+		self.pack_gps_raw_cnt+=1
+		if self.pack_gps_raw_cnt >255:
+			self.pack_gps_raw_cnt = 0
+		
+   	# uint32_t 	itow;
+   	# int32_t 	lon;
+   	# int32_t 	lat;
+   	# int32_t 	hMSL;
+   	# uint32_t 	hAcc;
+   	# int32_t 	velN;
+   	# int32_t 	velE;
+   	# int32_t 	velD;
+   	# uint32_t	pAcc;
+   	# uint32_t 	vAcc;
+   	# uint8_t 	numSV;
+   	# uint8_t 	gpsFix;
+
+		payload = bytearray(pack("<IiiiIiiiIIBB",
+								itow,
+								lon,
+								lat,
+								hMSL,
+								hAcc,
+								velN,
+								velE,
+								velD,
+								pAcc,
+								vAcc,
+								numSV,
+								gpsFix))
+
+		final_packet, length = self.finalize_packet(AVILINK_OPERATION_BROADCAST,
+							len(payload), 
+							comonpent_id, 
+							AVILINK_COMPONENT_ID_NONE, 
+							AVILINK_LANDING_PLATFORM_GPS_PKT_ID,
+							self.pack_gps_raw_cnt, 
+							payload)
+		return final_packet, length
+
+
+	pack_mag_raw_cnt = 0
+	def pack_landing_platform_mag_pkt(self,
+								comonpent_id,
+								heading_no_cali,
+								x,
+								y,
+								z):
+
+		self.pack_mag_raw_cnt+=1
+		if self.pack_mag_raw_cnt >255:
+			self.pack_mag_raw_cnt = 0
+
+		payload = bytearray(pack("<fhhh",
+								heading_no_cali,
+								x,
+								y,
+								z))
+
+		final_packet, length = self.finalize_packet(AVILINK_OPERATION_BROADCAST,
+							len(payload), 
+							comonpent_id, 
+							AVILINK_COMPONENT_ID_NONE, 
+							AVILINK_LANDING_PLATFORM_MAG_PKT_ID,
+							self.pack_mag_raw_cnt, 
+							payload)
+		return final_packet, length
+
+		
 	pack_ping_latency_cnt = 0
 	def pack_ping_latency_pkt(self,comonpent_id,resp):
 

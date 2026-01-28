@@ -47,7 +47,7 @@ while not is_internet_on():
 	pass
 print('pass internet check')
 
-with open('/home/avilon/fmu-core/cmd/rb5/config.yaml', 'r') as file:
+with open('./config.yaml', 'r') as file:
         data = yaml.safe_load(file)
 
 mqtt_username = data['fc_info']['displayserial36']
@@ -59,7 +59,7 @@ print('Connect as:', mqtt_username, pw, broker_address, port)
 
 mqtt_client1 = mqtt.Client(mqtt_username+"_rtk_correction")
 mqtt_client1.username_pw_set(username='rtk_base'+mqtt_username,password=pw)
-mqtt_client1.tls_set("/usr/lib/ssl/certs/ca-certificates.crt")
+mqtt_client1.tls_set("./crt.crt")
 mqtt_client1.tls_insecure_set(True)
 
 mqtt_client1.on_message = on_message
@@ -78,9 +78,10 @@ mqtt_client1.toc = 0
 	
 mqtt_client1.tic = get_utc_time()
 print('Starting rounting rtk correction -> server')
+log_filename = f"rtk_rx_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.bin"
 rx_buffer = bytearray()
 num_of_bytes = 0
-ser_correction = serial.Serial('/dev/FT_PORTB', 38400)
+ser_correction = serial.Serial('/dev/ttyUSB0', 115200)
 while True:
 	# rx_byte = ser_correction.read()
 	# ser_correction.write(rx_byte)
@@ -88,11 +89,13 @@ while True:
 		rx_byte = ser_correction.read()
 		rx_buffer += rx_byte
 		num_of_bytes += len(rx_byte)
-	if num_of_bytes >= 512 - 1:
+	if num_of_bytes >= 512 - 1 :
 		print("Route RTCM to Server", binascii.hexlify(rx_buffer))
 		# print("Route RTCM to Server")
-		ser_correction.write(rx_buffer)
+		# ser_correction.write(rx_buffer)
 		mqtt_client1.publish(topic="rtk/rtk_base"+mqtt_username+"/mqtt_server/correction", payload=rx_buffer, qos=0, retain=False)
+		with open(log_filename, 'ab') as log_file:
+			log_file.write(rx_buffer)
 		rx_buffer = bytearray()
 		num_of_bytes = 0
 

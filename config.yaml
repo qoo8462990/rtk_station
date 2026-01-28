@@ -1,0 +1,9 @@
+fc_info:
+  displayserial36: 3DY66LIL4GA
+  coreserial36: OXJ0HVGVM0NHAS2J24KWESSXGJ98SUFMX6
+
+mqtt:
+  host: dronenet-tw-2.avilon.io
+  port: "8883"
+  self_sign_certificate: false
+  self_sign_certificate_path: /home/avilon/server.crt

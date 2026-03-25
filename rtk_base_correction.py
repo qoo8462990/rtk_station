@@ -81,7 +81,7 @@ print('Starting rounting rtk correction -> server')
 log_filename = f"rtk_rx_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.bin"
 rx_buffer = bytearray()
 num_of_bytes = 0
-ser_correction = serial.Serial('/dev/ttyUSB0', 115200)
+ser_correction = serial.Serial('/dev/ttyUSB0', 460800)
 while True:
 	# rx_byte = ser_correction.read()
 	# ser_correction.write(rx_byte)

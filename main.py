@@ -1,0 +1,173 @@
+import serial
+import time
+import yaml
+import paho.mqtt.client as mqtt
+import avilink
+from threading import Thread
+from queue import Queue
+from gps_hub_decoder import GpsHubDecoder, PKT_GPS, PKT_RTK, PKT_MAG, PKT_BATT, PKT_GPS_EXT
+
+avi = avilink.Monitor()
+
+# Load config
+with open('./config.yaml', 'r') as file:
+    data = yaml.safe_load(file)
+
+mqtt_username = data['fc_info']['displayserial36']
+pw = data['fc_info']['coreserial36']
+broker_address = data['mqtt']['host']
+port = data['mqtt']['port']
+print('Connect as:', mqtt_username, pw, broker_address, port)
+
+######################### MQTT landing pad #########################
+
+def on_connect_landingPad(client, userdata, flags, rc):
+    print("landing pad connected, rc:", rc)
+
+mqtt_landingPad = mqtt.Client(mqtt_username + "_landingPad")
+mqtt_landingPad.username_pw_set(username='landing_platform' + mqtt_username, password=pw)
+mqtt_landingPad.tls_set("/usr/lib/ssl/certs/ca-certificates.crt")
+mqtt_landingPad.tls_insecure_set(True)
+mqtt_landingPad.on_connect = on_connect_landingPad
+try:
+    mqtt_landingPad.connect(broker_address, int(port), keepalive=5)
+except:
+    time.sleep(1)
+    print('mqtt_landingPad connection failed')
+mqtt_landingPad.loop_start()
+
+######################### MQTT rtk station #########################
+
+def on_connect_rtkStation(client, userdata, flags, rc):
+    print("rtk station connected, rc:", rc)
+
+mqtt_rtkStation = mqtt.Client(mqtt_username + "_rtkStation")
+mqtt_rtkStation.username_pw_set(username='rtk_base' + mqtt_username, password=pw)
+mqtt_rtkStation.tls_set("/usr/lib/ssl/certs/ca-certificates.crt")
+mqtt_rtkStation.tls_insecure_set(True)
+mqtt_rtkStation.on_connect = on_connect_rtkStation
+try:
+    mqtt_rtkStation.connect(broker_address, int(port), keepalive=5)
+except:
+    time.sleep(1)
+    print('mqtt_rtkStation connection failed')
+mqtt_rtkStation.loop_start()
+
+######################### publishers #########################
+
+def landing_platform_publisher(client, gps, rtk):
+    output_payload = bytearray()
+
+    send_buff, _ = avi.pack_landing_platform_gps_pkt(
+        avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+        gps['itow'], gps['lon'], gps['lat'], gps['hMSL'], rtk['relheading'],
+        gps['velN'], gps['velE'], gps['velD'],
+        gps['pAcc'], gps['vAcc'], gps['numSV'], gps['gpsFix'])
+    output_payload += send_buff
+
+    send_buff, _ = avi.pack_battery_status_pkt(
+        avilink.AVILINK_COMPONENT_ID_Landing_Platform, 2520, 0, 0, 0)
+    output_payload += send_buff
+
+    send_buff, _ = avi.pack_internet_info_pkt(
+        avilink.AVILINK_COMPONENT_ID_Landing_Platform, 0, 1, 30, 0, 0)
+    output_payload += send_buff
+
+    client.publish(
+        topic="Security/landing_platform" + mqtt_username + "/mqtt_server/avilink/data/telemetry",
+        payload=output_payload, qos=0, retain=False)
+
+
+def rtk_base_publisher(client, gps):
+    output_payload = bytearray()
+
+    send_buff, _ = avi.pack_landing_platform_gps_pkt(
+        avilink.AVILINK_COMPONENT_ID_RTK_STATION,
+        gps['itow'], gps['lon'], gps['lat'], gps['hMSL'], gps['hAcc'],
+        gps['velN'], gps['velE'], gps['velD'],
+        gps['pAcc'], gps['vAcc'], gps['numSV'], gps['gpsFix'])
+    output_payload += send_buff
+
+    send_buff, _ = avi.pack_battery_status_pkt(
+        avilink.AVILINK_COMPONENT_ID_RTK_STATION, 2520, 0, 0, 0)
+    output_payload += send_buff
+
+    send_buff, _ = avi.pack_internet_info_pkt(
+        avilink.AVILINK_COMPONENT_ID_RTK_STATION, 0, 1, 30, 0, 0)
+    output_payload += send_buff
+
+    client.publish(
+        topic="rtk/rtk_base" + mqtt_username + "/mqtt_server/avilink",
+        payload=output_payload, qos=0, retain=False)
+
+######################### rate config (divider) #########################
+# Divider = how many GPS packets per 1 publish.
+# e.g. divider=1 -> full rate, divider=5 -> 1/5 rate, divider=25 -> 1/25 rate
+
+GPS_SOURCE_MODULE        = 4   # which GPS module to use (1-5)
+LANDING_PLATFORM_DIVIDER = 1   # e.g. 25Hz / 5 = 5Hz
+RTK_BASE_DIVIDER         = 5   # e.g. 25Hz / 1 = 25Hz
+GPS_TIMEOUT_SEC          = 1.0 # stop publishing if no GPS data for this long
+
+######################### publish worker thread #########################
+
+publish_queue = Queue()
+last_gps_time = time.time()
+latest_rtk = {'relheading': 0}
+
+def publish_worker():
+    landing_cnt = 0
+    rtk_base_cnt = 0
+
+    while True:
+        msg = publish_queue.get()
+        gps = msg['gps']
+        rtk = msg['rtk']
+
+        if time.time() - last_gps_time > GPS_TIMEOUT_SEC:
+            landing_cnt = 0
+            rtk_base_cnt = 0
+            continue
+
+        landing_cnt += 1
+        if landing_cnt >= LANDING_PLATFORM_DIVIDER:
+            landing_platform_publisher(mqtt_landingPad, gps, rtk)
+            landing_cnt = 0
+
+        rtk_base_cnt += 1
+        if rtk_base_cnt >= RTK_BASE_DIVIDER:
+            rtk_base_publisher(mqtt_landingPad, gps)
+            rtk_base_cnt = 0
+
+t = Thread(target=publish_worker, daemon=True)
+t.start()
+
+######################### main loop #########################
+
+ser_gps = serial.Serial('/dev/ttyUSB0', 460800)
+decoder = GpsHubDecoder()
+
+hz_counter = {}
+hz_timer = time.time()
+
+while True:
+    chunk = ser_gps.read(max(1, ser_gps.in_waiting))
+    for pkt_type, module_id, data in decoder.feed(chunk):
+        key = f"{pkt_type}[{module_id}]"
+        hz_counter[key] = hz_counter.get(key, 0) + 1
+
+        # store latest RTK from same module
+        if pkt_type == PKT_RTK and module_id == (GPS_SOURCE_MODULE - 1):
+            latest_rtk.update(data)
+
+        # publish when selected GPS module is updated (GPS_SOURCE_MODULE 1-5 maps to module_id 0-4)
+        if pkt_type == PKT_GPS and module_id == (GPS_SOURCE_MODULE - 1):
+            last_gps_time = time.time()
+            publish_queue.put({'gps': data, 'rtk': dict(latest_rtk)})
+
+    now = time.time()
+    if now - hz_timer >= 1.0:
+        parts = [f"{k}={v}" for k, v in sorted(hz_counter.items())]
+        print(f"Hz: {' | '.join(parts)}")
+        hz_counter.clear()
+        hz_timer = now

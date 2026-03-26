@@ -14,6 +14,8 @@ import os
 import math
 import socket
 from multiprocessing import Process
+from threading import Thread
+from queue import Queue, Empty
 import numpy as np
 import stat
 import psutil
@@ -43,7 +45,7 @@ def landing_platform_publisher(client, gps_info):
                                         gps_status_pkt.lon,     #  lon 
                                         gps_status_pkt.lat,     #  lat 
                                         gps_status_pkt.hMSL,  # hMSL
-                                        rtk_status_pkt.relheading,  # hAcc
+                                        gps_status_pkt.hAcc,  # hAcc
                                         gps_status_pkt.velN,  # velN
                                         gps_status_pkt.velE,  # velE
                                         gps_status_pkt.velD,  # velD
@@ -109,11 +111,11 @@ def rtk_base_publisher(client, gps_info):
 ############################################## AVILON UBX PROTOCOL DECODE###########################################################
 AVILON_GPS_MODULE_BYTE = 0x04
 #  0xa4 for x5, 0xa6 for x20p
-AVILON_GPS_BYTE =  0xA6
-AVILON_RTK_BYTE =  0xB6
-AVILON_BATT_BYTE = 0xC6
-AVILON_MAG_BYTE =  0xD6
-AVILON_GPS_EXT_BYTE =  0xE6
+AVILON_GPS_BYTE =  0xA4
+AVILON_RTK_BYTE =  0xB4
+AVILON_BATT_BYTE = 0xC4
+AVILON_MAG_BYTE =  0xD4
+AVILON_GPS_EXT_BYTE =  0xE4
 
 AVILON_MAG_LEN	= 6
 AVILON_GPS_LEN	= 42
@@ -202,7 +204,7 @@ class GPS_Extension_pkt(object):
 	ecefY = attr.ib(type=int, default=0) 
 	ecefZ = attr.ib(type=int, default=0) 
 	height = attr.ib(type=int, default=0) 
-	hAcc = attr.ib(type=int, default=0) 
+	hAcc = attr.ib(type=int, default=0)
 	vAcc = attr.ib(type=int, default=0) 
 	ecefXHp = attr.ib(type=int, default=0) 
 	ecefXHp = attr.ib(type=int, default=0) 
@@ -477,112 +479,112 @@ ser_gps = serial.Serial('/dev/ttyUSB0', 460800)
 
 def rkt_gps_decoder(client_pad, client_rtk):
 
+	hz_counter = {'gps': 0, 'rtk': 0, 'mag': 0, 'batt': 0, 'ext': 0}
+	hz_timer = time.time()
+
 	while True:
-	
-		rx_gps_byte = int.from_bytes(ser_gps.read(), byteorder='little', signed=False)
 
-		ret = decode(rx_gps_byte)
+		waiting = ser_gps.in_waiting
+		if waiting == 0:
+			waiting = 1
+		chunk = ser_gps.read(waiting)
 
-		if ret == AVILON_GPS_BYTE:
-			if gps_module_update_flag.avilon_gps_prec >= 1:
-				gps_module_update_flag.avilon_gps_prec = 0
-				send_buff, length = avi.pack_gps_raw_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
-										gps_status_pkt.itow,
-										gps_status_pkt.lon,
-										gps_status_pkt.lat,
-										gps_status_pkt.hMSL,
-										gps_status_pkt.hAcc,
-										gps_status_pkt.velN,
-										gps_status_pkt.velE,
-										gps_status_pkt.velD,
-										gps_status_pkt.pAcc,
-										gps_status_pkt.vAcc,
-										gps_status_pkt.numSV,
-										gps_status_pkt.gpsFix)
+		now = time.time()
+		if now - hz_timer >= 1.0:
+			print(f"Hz: gps={hz_counter['gps']} rtk={hz_counter['rtk']} mag={hz_counter['mag']} batt={hz_counter['batt']} ext={hz_counter['ext']}")
+			hz_counter = {'gps': 0, 'rtk': 0, 'mag': 0, 'batt': 0, 'ext': 0}
+			hz_timer = now
 
-				print(gps_status_pkt)
-				landing_platform_publisher(client_pad, gps_status_pkt)
-				rtk_base_publisher(client_pad, gps_status_pkt)
-				
-				
-				# client_rtk.publish(topic="rtk/"+'rtk_base'+mqtt_username+"/mqtt_server/avilink", payload=send_buff, qos=0, retain=False)
-	
-		elif ret == AVILON_MAG_BYTE:
-	
-			if gps_module_update_flag.avilon_mag_prec >= 1:
-				gps_module_update_flag.avilon_mag_prec = 0
-				send_buff, length = avi.pack_mag_raw_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
-					mag_status_pkt.heading_no_cali,
-					mag_status_pkt.x,
-					mag_status_pkt.y,
-					mag_status_pkt.z)
-	
-				# print(mag_status_pkt)
+		for rx_gps_byte in chunk:
 
-				# client_rtk.publish(topic="rtk/"+'rtk_base'+mqtt_username+"/mqtt_server/avilink", payload=send_buff, qos=0, retain=False)
+			ret = decode(rx_gps_byte)
 
-		elif ret == AVILON_BATT_BYTE:
-		
-			if gps_module_update_flag.avilon_batt_prec >= 1:
-				gps_module_update_flag.avilon_batt_prec = 0
+			if ret == AVILON_GPS_BYTE:
+				hz_counter['gps'] += 1
+				if gps_module_update_flag.avilon_gps_prec >= 1:
+					gps_module_update_flag.avilon_gps_prec = 0
+					pass
 
 
-				output_payload = bytearray()
-				send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
-																		0,
-																		1,
-																		30,
-																		0,
-																		0)
-																		
-				output_payload = output_payload + send_buff
+					# client_rtk.publish(topic="rtk/"+'rtk_base'+mqtt_username+"/mqtt_server/avilink", payload=send_buff, qos=0, retain=False)
 
-				send_buff, length = avi.pack_battery_status_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
-										batt_status_pkt.v_batt,
-										batt_status_pkt.dummy1,
-										batt_status_pkt.dummy2,
-										batt_status_pkt.dummy3)
-				output_payload = output_payload + send_buff
-				
-				# print(batt_status_pkt)
+			elif ret == AVILON_MAG_BYTE:
+				hz_counter['mag'] += 1
+				if gps_module_update_flag.avilon_mag_prec >= 1:
+					gps_module_update_flag.avilon_mag_prec = 0
+					send_buff, length = avi.pack_mag_raw_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
+						mag_status_pkt.heading_no_cali,
+						mag_status_pkt.x,
+						mag_status_pkt.y,
+						mag_status_pkt.z)
 
-				# client_rtk.publish(topic="rtk/"+'rtk_base'+mqtt_username+"/mqtt_server/avilink", payload=output_payload, qos=0, retain=False)
+					# print(mag_status_pkt)
 
-		elif ret == AVILON_RTK_BYTE:
-		
-			if gps_module_update_flag.avilon_rtk_prec >= 1:
-				gps_module_update_flag.avilon_rtk_prec = 0
+					# client_rtk.publish(topic="rtk/"+'rtk_base'+mqtt_username+"/mqtt_server/avilink", payload=send_buff, qos=0, retain=False)
 
-				send_buff, length = avi.pack_rtk_ext_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
-															  rtk_status_pkt.accLength,
-															  rtk_status_pkt.gSpeed,
-															  rtk_status_pkt.relheading,
-															  rtk_status_pkt.flag,
-															  rtk_status_pkt.accheading,
-															  rtk_status_pkt.accN,
-															  rtk_status_pkt.accE,
-															  rtk_status_pkt.accD,
-															  rtk_status_pkt.relPosLength,
-															  rtk_status_pkt.relPosN,
-															  rtk_status_pkt.relPosE,
-															  rtk_status_pkt.relPosD,
-															  rtk_status_pkt.relPosHPN,
-															  rtk_status_pkt.relPosHPE,
-															  rtk_status_pkt.relPosHPD,
-															  rtk_status_pkt.reserved10,
-															  rtk_status_pkt.flags,
-															  rtk_status_pkt.valid,
-															  rtk_status_pkt.active,
-															  rtk_status_pkt.svin_type)
+			elif ret == AVILON_BATT_BYTE:
+				hz_counter['batt'] += 1
+				if gps_module_update_flag.avilon_batt_prec >= 1:
+					gps_module_update_flag.avilon_batt_prec = 0
 
-				# print(rtk_status_pkt)
 
-				# client_rtk.publish(topic="rtk/"+'rtk_base'+mqtt_username+"/mqtt_server/avilink", payload=send_buff, qos=0, retain=False)
+					output_payload = bytearray()
+					send_buff, length = avi.pack_internet_info_pkt(avilink.AVILINK_COMPONENT_ID_Landing_Platform,
+																			0,
+																			1,
+																			30,
+																			0,
+																			0)
 
-		elif ret == AVILON_GPS_EXT_BYTE:
-			if gps_module_update_flag.avilon_gps_ext_prec >= 1:
-				gps_module_update_flag.avilon_gps_ext_prec = 0
-				# print(gps_extension_pkt)
+					output_payload = output_payload + send_buff
+
+					send_buff, length = avi.pack_battery_status_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
+											batt_status_pkt.v_batt,
+											batt_status_pkt.dummy1,
+											batt_status_pkt.dummy2,
+											batt_status_pkt.dummy3)
+					output_payload = output_payload + send_buff
+
+					# print(batt_status_pkt)
+
+					# client_rtk.publish(topic="rtk/"+'rtk_base'+mqtt_username+"/mqtt_server/avilink", payload=output_payload, qos=0, retain=False)
+
+			elif ret == AVILON_RTK_BYTE:
+				hz_counter['rtk'] += 1
+				if gps_module_update_flag.avilon_rtk_prec >= 1:
+					gps_module_update_flag.avilon_rtk_prec = 0
+
+					send_buff, length = avi.pack_rtk_ext_info_pkt(avilink.AVILINK_COMPONENT_ID_RTK_STATION,
+																  rtk_status_pkt.accLength,
+																  rtk_status_pkt.gSpeed,
+																  rtk_status_pkt.relheading,
+																  rtk_status_pkt.flag,
+																  rtk_status_pkt.accheading,
+																  rtk_status_pkt.accN,
+																  rtk_status_pkt.accE,
+																  rtk_status_pkt.accD,
+																  rtk_status_pkt.relPosLength,
+																  rtk_status_pkt.relPosN,
+																  rtk_status_pkt.relPosE,
+																  rtk_status_pkt.relPosD,
+																  rtk_status_pkt.relPosHPN,
+																  rtk_status_pkt.relPosHPE,
+																  rtk_status_pkt.relPosHPD,
+																  rtk_status_pkt.reserved10,
+																  rtk_status_pkt.flags,
+																  rtk_status_pkt.valid,
+																  rtk_status_pkt.active,
+																  rtk_status_pkt.svin_type)
+
+					# print(rtk_status_pkt)
+
+					# client_rtk.publish(topic="rtk/"+'rtk_base'+mqtt_username+"/mqtt_server/avilink", payload=send_buff, qos=0, retain=False)
+
+			elif ret == AVILON_GPS_EXT_BYTE:
+				hz_counter['ext'] += 1
+				if gps_module_update_flag.avilon_gps_ext_prec >= 1:
+					gps_module_update_flag.avilon_gps_ext_prec = 0
+					# print(gps_extension_pkt)
 
 
 # Load the YAML file

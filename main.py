@@ -26,7 +26,7 @@ def on_connect_landingPad(client, userdata, flags, rc):
 
 mqtt_landingPad = mqtt.Client(mqtt_username + "_landingPad")
 mqtt_landingPad.username_pw_set(username='landing_platform' + mqtt_username, password=pw)
-mqtt_landingPad.tls_set("/usr/lib/ssl/certs/ca-certificates.crt")
+mqtt_landingPad.tls_set("/etc/ssl/certs/ca-certificates.crt")
 mqtt_landingPad.tls_insecure_set(True)
 mqtt_landingPad.on_connect = on_connect_landingPad
 try:
@@ -43,7 +43,7 @@ def on_connect_rtkStation(client, userdata, flags, rc):
 
 mqtt_rtkStation = mqtt.Client(mqtt_username + "_rtkStation")
 mqtt_rtkStation.username_pw_set(username='rtk_base' + mqtt_username, password=pw)
-mqtt_rtkStation.tls_set("/usr/lib/ssl/certs/ca-certificates.crt")
+mqtt_rtkStation.tls_set("/etc/ssl/certs/ca-certificates.crt")
 mqtt_rtkStation.tls_insecure_set(True)
 mqtt_rtkStation.on_connect = on_connect_rtkStation
 try:
@@ -144,7 +144,7 @@ t.start()
 
 ######################### main loop #########################
 
-ser_gps = serial.Serial('/dev/ttyUSB0', 460800)
+ser_gps = serial.Serial('/dev/FT_PORTB', 460800)
 decoder = GpsHubDecoder()
 
 hz_counter = {}

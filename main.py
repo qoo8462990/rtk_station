@@ -10,7 +10,7 @@ from gps_hub_decoder import GpsHubDecoder, PKT_GPS, PKT_RTK, PKT_MAG, PKT_BATT, 
 avi = avilink.Monitor()
 
 # Load config
-with open('./config.yaml', 'r') as file:
+with open('/home/avilon/rtk_station/config.yaml', 'r') as file:
     data = yaml.safe_load(file)
 
 mqtt_username = data['fc_info']['displayserial36']

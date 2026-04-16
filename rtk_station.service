@@ -1,0 +1,14 @@
+[Unit]
+Description=RTK Station GPS Hub Decoder
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/avilon/rtk_station
+ExecStart=/home/avilon/fmc_rpi_scripts/.pyenv/bin/python3 /home/avilon/rtk_station/main.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

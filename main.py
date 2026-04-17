@@ -1,4 +1,5 @@
 import serial
+import ssl
 import time
 import yaml
 import paho.mqtt.client as mqtt
@@ -17,6 +18,8 @@ mqtt_username = data['fc_info']['displayserial36']
 pw = data['fc_info']['coreserial36']
 broker_address = data['mqtt']['host']
 port = data['mqtt']['port']
+self_sign_cert = data['mqtt'].get('self_sign_certificate', False)
+self_sign_cert_path = data['mqtt'].get('self_sign_certificate_path')
 print('Connect as:', mqtt_username, pw, broker_address, port)
 
 ######################### MQTT landing pad #########################
@@ -26,8 +29,11 @@ def on_connect_landingPad(client, userdata, flags, rc):
 
 mqtt_landingPad = mqtt.Client(mqtt_username + "_landingPad")
 mqtt_landingPad.username_pw_set(username='landing_platform' + mqtt_username, password=pw)
-mqtt_landingPad.tls_set("/etc/ssl/certs/ca-certificates.crt")
-mqtt_landingPad.tls_insecure_set(True)
+if self_sign_cert:
+    mqtt_landingPad.tls_set(cert_reqs=ssl.CERT_NONE)
+    mqtt_landingPad.tls_insecure_set(True)
+else:
+    mqtt_landingPad.tls_set("/etc/ssl/certs/ca-certificates.crt")
 mqtt_landingPad.on_connect = on_connect_landingPad
 try:
     mqtt_landingPad.connect(broker_address, int(port), keepalive=5)
@@ -43,8 +49,11 @@ def on_connect_rtkStation(client, userdata, flags, rc):
 
 mqtt_rtkStation = mqtt.Client(mqtt_username + "_rtkStation")
 mqtt_rtkStation.username_pw_set(username='rtk_base' + mqtt_username, password=pw)
-mqtt_rtkStation.tls_set("/etc/ssl/certs/ca-certificates.crt")
-mqtt_rtkStation.tls_insecure_set(True)
+if self_sign_cert:
+    mqtt_rtkStation.tls_set(cert_reqs=ssl.CERT_NONE)
+    mqtt_rtkStation.tls_insecure_set(True)
+else:
+    mqtt_rtkStation.tls_set("/etc/ssl/certs/ca-certificates.crt")
 mqtt_rtkStation.on_connect = on_connect_rtkStation
 try:
     mqtt_rtkStation.connect(broker_address, int(port), keepalive=5)

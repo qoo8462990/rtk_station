@@ -1,9 +1,16 @@
 fc_info:
-  displayserial36: 42W3TN9I3Y5
-  coreserial36: BQZMPZ06EQMQ2WO0AYA9DCJNUQ2IZ4A8HP
+  displayserial36: 4ULWD1F8VVL
+  coreserial36: SX77G5GZJEDC6KDYFCI9EKMGRT5GRVLB35
 
 mqtt:
   host: dronenet-tw-2.avilon.io
   port: "8883"
   self_sign_certificate: false
   self_sign_certificate_path: /home/avilon/server.crt
+
+gps:
+  source_module: 4              # which GPS module to use (1-5)
+  landing_platform_divider: 1   # e.g. 25Hz / 1 = 25Hz
+  rtk_base_divider: 5           # e.g. 25Hz / 5 = 5Hz
+  timeout_sec: 1.0              # stop publishing if no GPS data for this long
+  yaw_offset_deg: 270.0           # added to RTK heading (deg) to align with platform forward

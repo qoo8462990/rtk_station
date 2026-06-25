@@ -69,7 +69,7 @@ def landing_platform_publisher(client, gps, rtk):
 
     send_buff, _ = avi.pack_landing_platform_gps_pkt(
         avilink.AVILINK_COMPONENT_ID_Landing_Platform,
-        gps['itow'], gps['lon'], gps['lat'], gps['hMSL'], rtk['heading'],
+        gps['itow'], gps['lon'], gps['lat'], gps['hMSL'], gps['hAcc'],
         gps['velN'], gps['velE'], gps['velD'],
         gps['pAcc'], gps['vAcc'], gps['numSV'], gps['gpsFix'])
     output_payload += send_buff
@@ -118,6 +118,8 @@ LANDING_PLATFORM_DIVIDER = data['gps']['landing_platform_divider']
 RTK_BASE_DIVIDER         = data['gps']['rtk_base_divider']
 GPS_TIMEOUT_SEC          = data['gps']['timeout_sec']
 GPS_YAW_OFFSET_DEG       = data['gps']['yaw_offset_deg']
+SERIAL_DEVICE            = data['serial']['device']
+SERIAL_BAUDRATE          = data['serial']['baudrate']
 
 ######################### publish worker thread #########################
 
@@ -154,7 +156,7 @@ t.start()
 
 ######################### main loop #########################
 
-ser_gps = serial.Serial('/dev/FT_PORTB', 460800)
+ser_gps = serial.Serial(SERIAL_DEVICE, SERIAL_BAUDRATE)
 decoder = GpsHubDecoder()
 
 hz_counter = {}
@@ -169,11 +171,11 @@ while True:
         # store latest RTK from same module
         if pkt_type == PKT_RTK and module_id == (GPS_SOURCE_MODULE - 1):
             # relheading is i32 in 1e-5 deg units (u-blox UBX-NAV-RELPOSNED).
-            # Apply yaw offset, wrap to [0, 360), and re-encode in 1e-5 deg for the packer.
-            heading_deg = (data['relheading'] * 1e-5 + GPS_YAW_OFFSET_DEG) % 360.0
+            # Apply yaw offset, wrap to [0, 360), and re-encode in milli-deg (1e-3)
+            # for 0.001 deg resolution over the wire. Receiver must divide by 1000.
+            heading_deg = (data['relheading'] * 1e-2 + GPS_YAW_OFFSET_DEG) % 360.0
             latest_rtk.update(data)
-            latest_rtk['heading'] = int(heading_deg)
-            # print( latest_rtk['heading'])
+            latest_rtk['heading'] = int(round(heading_deg * 1000.0))
 
         # publish when selected GPS module is updated (GPS_SOURCE_MODULE 1-5 maps to module_id 0-4)
         if pkt_type == PKT_GPS and module_id == (GPS_SOURCE_MODULE - 1):

@@ -51,9 +51,10 @@ for _mod in range(GPS_MAG_DEVICE_NUM):
     _HEAD_LOOKUP[HUB_GPS_EXT_HEAD + _mod] = (PKT_GPS_EXT, GPS_EXTENSION_LEN, _mod)
 
 # struct formats for each packet type (little-endian, from byte[2] onward)
-# GPS: itow(u32) lon(i32) lat(i32) hMSL(i32) hAcc(u32) velN(i32) velE(i32) velD(i32) pAcc(u32) vAcc(u32) numSV(u8) gpsFix(u8)
+# GPS: itow(u32) lon(i32) lat(i32) hMSL(i32) heading(u32, milli-deg) velN(i32) velE(i32) velD(i32) pAcc(u32) vAcc(u32) numSV(u8) gpsFix(u8)
+# NOTE: 5th field slot carries heading (0.001 deg / LSB, e.g. 37.8 deg = 37800) on FT_PORTD, not horizontal accuracy.
 _FMT_GPS     = struct.Struct('<IiiiIiiiIIBB')
-_GPS_FIELDS  = ('itow', 'lon', 'lat', 'hMSL', 'hAcc', 'velN', 'velE', 'velD', 'pAcc', 'vAcc', 'numSV', 'gpsFix')
+_GPS_FIELDS  = ('itow', 'lon', 'lat', 'hMSL', 'heading', 'velN', 'velE', 'velD', 'pAcc', 'vAcc', 'numSV', 'gpsFix')
 
 # MAG: x(i16) y(i16) z(i16)
 _FMT_MAG     = struct.Struct('<hhh')

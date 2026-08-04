@@ -1,3 +1,4 @@
+import math
 import serial
 import ssl
 import time
@@ -64,12 +65,20 @@ mqtt_rtkStation.loop_start()
 
 ######################### publishers #########################
 
-def landing_platform_publisher(client, gps, rtk):
+def landing_platform_publisher(client, gps, _rtk):
     output_payload = bytearray()
+
+    # gps['heading'] is in milli-deg (0.001 deg per LSB, e.g. 37.8 deg = 37800)
+    heading_deg = gps['heading'] * 1e-3
+
+    # shift GPS antenna position to the actual landing point, rotated by platform heading
+    lat, lon = apply_ne_offset(gps['lat'], gps['lon'],
+                               LANDING_OFFSET_NORTH_M, LANDING_OFFSET_EAST_M,
+                               heading_deg)
 
     send_buff, _ = avi.pack_landing_platform_gps_pkt(
         avilink.AVILINK_COMPONENT_ID_Landing_Platform,
-        gps['itow'], gps['lon'], gps['lat'], gps['hMSL'], gps['hAcc'],
+        gps['itow'], lon, lat, gps['hMSL'], gps['heading'],
         gps['velN'], gps['velE'], gps['velD'],
         gps['pAcc'], gps['vAcc'], gps['numSV'], gps['gpsFix'])
     output_payload += send_buff
@@ -92,7 +101,7 @@ def rtk_base_publisher(client, gps):
 
     send_buff, _ = avi.pack_landing_platform_gps_pkt(
         avilink.AVILINK_COMPONENT_ID_RTK_STATION,
-        gps['itow'], gps['lon'], gps['lat'], gps['hMSL'], gps['hAcc'],
+        gps['itow'], gps['lon'], gps['lat'], gps['hMSL'], gps['heading'],
         gps['velN'], gps['velE'], gps['velD'],
         gps['pAcc'], gps['vAcc'], gps['numSV'], gps['gpsFix'])
     output_payload += send_buff
@@ -120,6 +129,25 @@ GPS_TIMEOUT_SEC          = data['gps']['timeout_sec']
 GPS_YAW_OFFSET_DEG       = data['gps']['yaw_offset_deg']
 SERIAL_DEVICE            = data['serial']['device']
 SERIAL_BAUDRATE          = data['serial']['baudrate']
+LANDING_OFFSET_NORTH_M   = data['landing_platform']['offset_north_m']
+LANDING_OFFSET_EAST_M    = data['landing_platform']['offset_east_m']
+
+# WGS84 equatorial radius (m). Flat-earth approx: <1 mm error for offsets under a few km.
+_EARTH_R = 6378137.0
+
+def apply_ne_offset(lat_1e7, lon_1e7, north_local, east_local, heading_deg):
+    """Add a body-frame N/E offset (meters) to lat/lon (1e-7 deg), rotated by heading (deg cw from true north)."""
+    h = math.radians(heading_deg)
+    cos_h = math.cos(h)
+    sin_h = math.sin(h)
+    # rotate body-frame (forward, right) into world NED
+    north_m = north_local * cos_h - east_local * sin_h
+    east_m  = north_local * sin_h + east_local * cos_h
+
+    lat_rad = lat_1e7 * 1e-7 * math.pi / 180.0
+    lat_delta = north_m / _EARTH_R * (180.0 / math.pi) * 1e7
+    lon_delta = east_m / (_EARTH_R * math.cos(lat_rad)) * (180.0 / math.pi) * 1e7
+    return int(round(lat_1e7 + lat_delta)), int(round(lon_1e7 + lon_delta))
 
 ######################### publish worker thread #########################
 

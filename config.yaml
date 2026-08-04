@@ -18,3 +18,10 @@ gps:
   rtk_base_divider: 5           # e.g. 25Hz / 5 = 5Hz
   timeout_sec: 1.0              # stop publishing if no GPS data for this long
   yaw_offset_deg: 180.0           # added to RTK heading (deg) to align with platform forward , 180 is p3h
+
+landing_platform:
+  # Offset from the GPS antenna to the actual landing point, in the platform's
+  # local frame (meters). Rotated by the RTK heading before being applied to lat/lon.
+  # Positive north = forward (along platform heading), positive east = right of forward.
+  offset_north_m: -5.0
+  offset_east_m: 8.0
